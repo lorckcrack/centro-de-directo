@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Centro de Directo</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><div class="logo">💬</div><div><h1>Centro de Directo</h1><small id="conn">Conectando…</small></div></div>
+
+  <div class="obsbar" id="obsbar">
+    <span class="pill" id="obsPill">OBS</span>
+    <span class="live" id="liveTimer" hidden>● EN DIRECTO <b>00:00:00</b></span>
+    <span class="metric" title="Velocidad de subida del directo principal"><small>Subida</small><b id="mKbps">–</b></span>
+    <span class="metric" title="Fotogramas perdidos por red (debería ser 0%)"><small>Perdidos</small><b id="mDrop">–</b></span>
+    <span class="metric" title="Fotogramas por segundo de OBS"><small>FPS</small><b id="mFps">–</b></span>
+    <span class="metric" title="Uso de CPU de OBS"><small>CPU</small><b id="mCpu">–</b></span>
+  </div>
+
+  <div class="actions">
+    <button id="btnOpenObs" class="btn ghost" hidden>Abrir OBS</button>
+    <button id="btnGoLive" class="btn live-btn" title="Inicia todas las emisiones: principal, multistream y vertical">▶ Empezar directo</button>
+    <button id="btnMic" class="btn icon" title="Silenciar / activar micrófono">🎙️</button>
+    <button id="btnRec" class="btn icon" title="Grabar en disco">⏺</button>
+    <span class="sep"></span>
+    <button id="btnTts" class="btn icon" title="Voz del chat activada / desactivada">🔇</button>
+    <button id="btnSkip" class="btn icon" title="Saltar el mensaje que se está leyendo">⏭</button>
+    <span id="ttsQueue" class="queue" title="Mensajes en cola de voz"></span>
+    <button id="btnSettings" class="btn icon" title="Ajustes">⚙️</button>
+  </div>
+</header>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="totals">
+      <div><b id="totalViewers">–</b><span>espectadores</span></div>
+      <div><b id="perMinute">0</b><span>msj / min</span></div>
+      <div><b id="uniqueUsers">0</b><span>personas</span></div>
+      <div class="clickable" data-open="interactivo" title="Donaciones de este directo"><b id="totalMoney">0</b><span>donaciones</span></div>
+      <div><b id="totalLikes">0</b><span>me gusta</span></div>
+      <div class="clickable" data-open="interactivo" title="Encuestas, sorteos y preguntas"><b>🎮</b><span>interactivo</span></div>
+    </div>
+
+    <section>
+      <h3>Chats</h3>
+      <div id="platforms"></div>
+    </section>
+
+    <section id="scenesBox">
+      <h3>Escenas <small>horizontal</small></h3>
+      <div class="scenes" id="scenesH"><p class="muted">Abre OBS para ver tus escenas</p></div>
+      <h3>Escenas <small>vertical</small></h3>
+      <div class="scenes" id="scenesV"></div>
+      <div class="outs" id="outputs"></div>
+    </section>
+
+    <div class="side-actions">
+      <button id="testBtn" class="btn ghost">🧪 Mensajes de prueba</button>
+      <button id="setupBtn" class="btn ghost">🔑 Claves de emisión</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="toolbar">
+      <div class="chips" id="filters"></div>
+      <input id="search" type="search" placeholder="Buscar mensaje o usuario…">
+      <div class="tools">
+        <button id="eventsOnly" class="btn icon" title="Solo eventos (regalos, subs, follows)">🎁</button>
+        <button id="modsOnly" class="btn icon" title="Solo moderadores">🛡️</button>
+        <button id="smaller" class="btn icon" title="Letra más pequeña">A−</button>
+        <button id="bigger" class="btn icon" title="Letra más grande">A+</button>
+        <button id="clearBtn" class="btn icon" title="Limpiar chat">🧹</button>
+      </div>
+    </header>
+
+    <div id="checklist" class="checklist" hidden></div>
+
+    <div id="highlightBar" class="highlight-bar" hidden>
+      <span>En pantalla:</span> <b id="hlText"></b>
+      <button id="hlClear" class="btn ghost small">Quitar</button>
+    </div>
+
+    <section id="feed" class="feed"></section>
+    <button id="resume" class="resume" hidden>⬇ Nuevos mensajes</button>
+  </main>
+</div>
+
+<!-- Ajustes -->
+<div id="drawerBg" class="drawer-bg" hidden></div>
+<aside id="drawer" class="drawer" aria-hidden="true">
+  <header class="drawer-head">
+    <h2>Ajustes</h2>
+    <label class="switch adv-switch" title="Muestra todas las opciones">
+      <input type="checkbox" id="advToggle"><span></span> Modo avanzado
+    </label>
+    <button id="closeDrawer" class="btn icon">✕</button>
+  </header>
+  <nav class="tabs" id="tabs"></nav>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+
+<div id="toast" class="toast"></div>
+<script src="common.js"></script>
+<script src="player.js"></script>
+<script src="settings-ui.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

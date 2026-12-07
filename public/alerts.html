@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Alertas</title>
+<!-- Alertas animadas para OBS (follows, subs, regalos, donaciones, raids). Se configuran en el panel → Ajustes → Alertas -->
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; height: 100%; font-family: "Segoe UI", system-ui, sans-serif; }
+  svg { width: 1em; height: 1em; display: block; }
+  #stage { position: absolute; left: 0; right: 0; display: flex; justify-content: center; padding: 40px; }
+  #stage.top { top: 0; } #stage.center { top: 50%; transform: translateY(-50%); } #stage.bottom { bottom: 0; }
+  .alert { min-width: 520px; max-width: 80vw; padding: 22px 34px; border-radius: 24px; color: #fff; text-align: center;
+    background: linear-gradient(135deg, var(--c1), var(--c2)); box-shadow: 0 18px 60px #000a, 0 0 0 3px #ffffff30 inset;
+    animation: enter .6s cubic-bezier(.2,1.5,.5,1), leave .5s ease-in var(--out) forwards; }
+  .kind { display: flex; gap: 10px; align-items: center; justify-content: center; font-size: 22px; font-weight: 600; opacity: .95; text-transform: uppercase; letter-spacing: 2px; }
+  .user { font-size: 52px; font-weight: 800; margin-top: 4px; text-shadow: 0 3px 10px #0006; }
+  .text { font-size: 28px; font-weight: 600; margin-top: 2px; }
+  .alert.big { min-width: 680px; padding: 30px 44px; box-shadow: 0 18px 80px #f59e0baa, 0 0 0 4px #fde68a inset; }
+  .alert.big .user { font-size: 64px; }
+  .amt { background: #0005; border-radius: 10px; padding: 2px 10px; margin-left: 6px; }
+  .dm { font-size: 26px; font-style: italic; margin-top: 8px; opacity: .95; }
+  .kind .plogo { font-size: 22px; }
+  .emoji { font-size: 64px; line-height: 1; animation: bounce 1s ease-in-out infinite; }
+  @keyframes enter { from { opacity: 0; transform: translateY(-60px) scale(.7); } }
+  @keyframes leave { to { opacity: 0; transform: translateY(-40px) scale(.9); } }
+  @keyframes bounce { 50% { transform: translateY(-10px) rotate(-6deg); } }
+</style>
+</head>
+<body>
+<div id="stage" class="top"></div>
+<script src="common.js"></script>
+<script>
+  const stage = document.getElementById('stage');
+  const KINDS = {
+    follow: ['❤️', 'Nuevo seguidor'], sub: ['⭐', 'Nueva suscripción'], gift: ['🎁', 'Regalo'],
+    superchat: ['💰', 'Donación'], raid: ['🚀', 'Raid'], member: ['💎', 'Nuevo miembro'], other: ['✨', 'Evento'],
+  };
+  let a = null; const queue = []; let busy = false;
+  let cur = 'USD';
+  function show(m) {
+    const [emoji, label] = m.big ? ['💎', '¡Gran donación!'] : KINDS[m.event] || KINDS.other;
+    const info = PLATFORM_INFO[m.platform] || PLATFORM_INFO.externo;
+    const dur = (m.big ? a.duration * 1.6 : a.duration);
+    stage.className = a.position;
+    stage.innerHTML = `<div class="alert ${m.big ? 'big' : ''}" style="--c1:${m.big ? '#f59e0b' : a.color1};--c2:${m.big ? '#ef4444' : a.color2};--out:${dur - 0.5}s">
+      <div class="emoji">${m.giftImage ? `<img src="${esc(m.giftImage)}" referrerpolicy="no-referrer" style="height:72px">` : emoji}</div>
+      <div class="kind">${platformLogo(m.platform)}${label} · ${info.name}</div>
+      <div class="user">${esc(m.user)}</div><div class="text">${esc(m.text)}${m.value ? ` <span class="amt">≈ ${money(m.value, cur)}</span>` : ''}</div>
+      ${m.donationMessage ? `<div class="dm">“${esc(m.donationMessage)}”</div>` : ''}</div>`;
+    busy = true;
+    setTimeout(() => { stage.innerHTML = ''; busy = false; if (queue.length) show(queue.shift()); }, dur * 1000);
+  }
+  connectSocket((d) => {
+    if (d.kind === 'init' || d.kind === 'settings') { a = d.settings.alerts; cur = d.settings.donations.currency; }
+    else if (d.kind === 'message' && a?.enabled && d.msg.type === 'event' && !d.msg.quiet && !d.msg.spam) {
+      const k = d.msg.event || 'other';
+      if (a[k] === false && !d.msg.big) return;
+      busy ? queue.push(d.msg) : show(d.msg);
+      if (queue.length > 10) queue.shift();
+    } else if (d.kind === 'alert-test' && a) show(d.big
+      ? { platform: 'youtube', event: 'superchat', big: true, value: 50, user: 'Donador de prueba', text: 'Super Chat de $50.00', donationMessage: '¡Eres el mejor streamer!' }
+      : { platform: 'twitch', event: 'sub', user: 'Espectador de prueba', text: '¡se ha suscrito!' });
+  });
+</script>
+</body>
+</html>

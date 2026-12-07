@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Overlay de chat</title>
+<!-- Overlay para OBS. Se personaliza desde el panel (Ajustes → Overlay) y se actualiza en vivo.
+     ?v=1 = versión vertical (usa el tamaño de letra y máximo de mensajes "vertical"). -->
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; height: 100%; }
+  body { font: 700 var(--fs, 20px)/1.3 var(--font, "Segoe UI"), system-ui, sans-serif; color: var(--tc, #fff); }
+  svg { width: 1em; height: 1em; display: block; }
+  #list { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: .3em; padding: 10px; }
+  body.right #list { align-items: flex-end; }
+  body.right .m { flex-direction: row-reverse; text-align: right; }
+  .m { display: flex; gap: .45em; align-items: flex-start; padding: .3em .55em; border-radius: var(--radius, 12px);
+    background: var(--bg); border-left: 4px solid var(--pc); max-width: 100%; box-sizing: border-box; }
+  body.right .m { border-left: 0; border-right: 4px solid var(--pc); }
+  body.outline .m { text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+  .m.ev { background: color-mix(in srgb, var(--pc) 50%, var(--bg)); }
+  .m.hl { box-shadow: 0 0 0 2px #facc15 inset; }
+  .p { color: var(--pc); margin-top: .12em; flex: none; filter: drop-shadow(0 1px 1px #000); }
+  .p:empty { display: none; }
+  .m.lay-stacked .u { display: block; font-size: .8em; }
+  .m.lay-bubble { background: transparent !important; border: 0; padding: 0; align-items: flex-end; }
+  .m.lay-bubble .b { background: var(--bg); padding: .35em .7em; border-radius: 1em 1em 1em .2em; border: 2px solid var(--pc); }
+  .m.lay-bubble .u { display: block; font-size: .78em; }
+  .m.don { background: linear-gradient(90deg, rgba(245,158,11,.85), var(--bg)); border-left-color: #f59e0b; }
+  .tm { font-size: .7em; opacity: .7; margin-right: .4em; font-weight: 500; }
+  .gi { height: 1.3em; vertical-align: middle; margin-right: .25em; }
+  .av { width: 1.4em; height: 1.4em; border-radius: 50%; flex: none; object-fit: cover; }
+  .u { margin-right: .35em; }
+  .t { font-weight: 500; overflow-wrap: anywhere; }
+  .anim-slide { animation: slide .3s ease-out; } .anim-fade { animation: fade .4s ease-out; } .anim-pop { animation: pop .3s cubic-bezier(.3,1.6,.6,1); }
+  .out { opacity: 0; transform: translateX(-20px); transition: opacity .6s, transform .6s; }
+  #hl { position: absolute; left: 10px; right: 10px; top: 10px; padding: .6em .8em; border-radius: 16px; display: none;
+    background: linear-gradient(135deg, rgba(124,58,237,.94), rgba(236,72,153,.94)); box-shadow: 0 8px 30px #0009; animation: pop .35s ease-out; color: #fff; }
+  #hl.show { display: block; }
+  #hl .hu { display: flex; gap: 8px; align-items: center; font-size: .8em; opacity: .95; }
+  #hl .ht { font-size: 1.15em; margin-top: 4px; overflow-wrap: anywhere; }
+  @keyframes slide { from { opacity: 0; transform: translateX(-24px); } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.85); } }
+</style>
+</head>
+<body>
+<div id="hl"></div>
+<div id="list"></div>
+<script src="common.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  const vertical = q.get('v') === '1';
+  const list = document.getElementById('list');
+  const hl = document.getElementById('hl');
+  let o = null;
+
+  function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a / 100})`; }
+  function apply(s) {
+    o = s.overlay;
+    const b = document.body.style;
+    b.setProperty('--fs', (vertical ? o.verticalFontSize : o.fontSize) + 'px');
+    b.setProperty('--font', `"${o.font}"`);
+    b.setProperty('--tc', o.textColor);
+    b.setProperty('--bg', hexA(o.bgColor, o.bgOpacity));
+    b.setProperty('--radius', o.radius + 'px');
+    document.body.classList.toggle('right', o.align === 'right');
+    document.body.classList.toggle('outline', o.outline);
+  }
+  // cola para el "intervalo entre comentarios"
+  const pending = []; let lastShown = 0, timer = null;
+  function add(m) {
+    if (!o || o.platforms[m.platform] === false || m.bot || m.spam || m.quiet) return;
+    if (m.type === 'event' && !o.showEvents) return;
+    if (o.hideCommands && m.type !== 'event' && m.text.trim().startsWith('!')) return;
+    if (m.blocked && window.__blockedAction === 'hide') return;
+    pending.push(m);
+    if (pending.length > 40) pending.splice(0, pending.length - 40);
+    pump();
+  }
+  function pump() {
+    if (timer || !pending.length) return;
+    const gap = (o.messageGap || 0) * 1000;
+    const wait = Math.max(0, lastShown + gap - Date.now());
+    if (wait > 0) { timer = setTimeout(() => { timer = null; pump(); }, wait); return; }
+    show(pending.shift()); lastShown = Date.now();
+    if (pending.length) { timer = setTimeout(() => { timer = null; pump(); }, gap || 0); }
+  }
+  function show(m) {
+    const info = PLATFORM_INFO[m.platform] || PLATFORM_INFO.externo;
+    const el = document.createElement('div');
+    el.className = `m lay-${o.layout || 'inline'} ${m.type === 'event' ? 'ev' : ''} ${m.value ? 'don' : ''} ${o.animation !== 'none' ? 'anim-' + o.animation : ''}`;
+    el.style.setProperty('--pc', info.color);
+    const text = m.blocked ? m.masked : m.text;
+    const nameColor = o.nameStyle === 'white' ? '#fff' : o.nameStyle === 'platform' ? info.color : readableColor(m.color, info.color);
+    const logo = o.showIcons === false ? '' : platformLogo(m.platform, o.logoStyle || 'badge');
+    const time = o.showTime ? `<span class="tm">${new Date(m.time).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}</span>` : '';
+    el.innerHTML = `<span class="p">${logo}</span>${o.showAvatars && m.avatar ? `<img class="av" src="${esc(m.avatar)}" referrerpolicy="no-referrer">` : ''}<div class="b"><span class="u" style="color:${nameColor}">${esc(m.user)}</span>${time}<span class="t">${m.giftImage ? `<img class="gi" src="${esc(m.giftImage)}" referrerpolicy="no-referrer">` : ''}${esc(text)}${m.donationMessage ? ` — “${esc(m.donationMessage)}”` : ''}</span></div>`;
+    list.appendChild(el);
+    const max = vertical ? o.verticalMax : o.max;
+    while (list.children.length > max) list.firstChild.remove();
+    if (o.fade > 0) setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 700); }, o.fade * 1000);
+  }
+  function highlight(m) {
+    if (!m) { hl.classList.remove('show'); return; }
+    const info = PLATFORM_INFO[m.platform];
+    hl.innerHTML = `<div class="hu">${PLATFORM_ICONS[m.platform]}<span>${esc(m.user)} · ${info.name}</span></div><div class="ht">${esc(m.blocked ? m.masked : m.text)}</div>`;
+    hl.classList.remove('show'); void hl.offsetWidth; hl.classList.add('show');
+  }
+  connectSocket((d) => {
+    if (d.kind === 'init' || d.kind === 'settings') { apply(d.settings); window.__blockedAction = d.settings.filters.blockedAction; }
+    else if (d.kind === 'message') add(d.msg);
+    else if (d.kind === 'highlight') highlight(d.msg);
+    else if (d.kind === 'clear') list.innerHTML = '';
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "name": "centro-de-directo",
+  "version": "1.0.0",
+  "description": "Chat de Twitch, YouTube, Kick, TikTok, Facebook y Rumble en una sola ventana, con voz, alertas, donaciones, encuestas, sorteos, anti-spam y control de OBS.",
+  "private": true,
+  "type": "module",
+  "main": "server.js",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "msedge-tts": "^2.1.1",
+    "obs-websocket-js": "^5.0.8",
+    "socket.io-client": "^2.5.0",
+    "tiktok-live-connector": "^2.5.0",
+    "tmi.js": "^1.8.5",
+    "ws": "^8.23.1",
+    "youtubei.js": "^18.3.0"
+  }
+}

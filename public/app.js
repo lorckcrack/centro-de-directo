@@ -1,0 +1,324 @@
+const $ = (s) => document.querySelector(s);
+const feed = $('#feed');
+const DOCK = new URLSearchParams(location.search).get('dock') === '1';
+if (DOCK) document.body.classList.add('dock');
+
+const PLACEHOLDERS = { twitch: 'nombre del canal', youtube: '@tucanal', kick: 'nombre del canal', tiktok: '@usuario', facebook: 'página o ID del directo', rumble: 'enlace Live Stream API' };
+const CHAT_PLATFORMS = ['twitch', 'youtube', 'kick', 'tiktok', 'facebook', 'rumble'];
+const STATE_TEXT = { off: 'Desconectado', connecting: 'Conectando…', on: 'Conectado', error: 'Reintentando' };
+
+// preferencias locales (solo de esta ventana)
+let prefs = { hidden: [], eventsOnly: false, modsOnly: false };
+try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem('lector-prefs') || '{}') }; } catch {}
+const savePrefs = () => { try { localStorage.setItem('lector-prefs', JSON.stringify(prefs)); } catch {} };
+
+const state = { settings: null, status: {}, stats: null, obs: {} };
+let messages = [];
+let stick = true, query = '', highlightedId = null;
+
+// ---------- utilidades ----------
+let toastT;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 3000); }
+async function api(url, body) {
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok && j.error && j.error !== 'OBS_ABIERTO') toast('⚠ ' + j.error);
+    return j;
+  } catch { toast('No se pudo contactar con el servidor'); }
+}
+const fmtTime = (ms) => { const s = Math.floor(ms / 1000); return [s / 3600, (s % 3600) / 60, s % 60].map((x) => String(Math.floor(x)).padStart(2, '0')).join(':'); };
+
+// ---------- ajustes aplicados al panel ----------
+function applySettings() {
+  const s = state.settings; if (!s) return;
+  const r = document.documentElement;
+  r.dataset.theme = s.ui.theme;
+  r.dataset.density = s.ui.density;
+  r.style.setProperty('--accent', s.ui.accent);
+  r.style.setProperty('--fs', s.ui.fontSize + 'px');
+  document.body.classList.toggle('no-avatars', !s.ui.showAvatars);
+  document.body.classList.toggle('no-time', !s.ui.showTime);
+  document.body.classList.toggle('no-badges', !s.ui.showBadges);
+  document.body.classList.toggle('no-picon', !s.ui.showPlatformIcon);
+  document.body.classList.toggle('no-anim', !s.ui.animate);
+  Voice.setMax(s.tts.maxQueue);
+  const on = s.tts.enabled;
+  $('#btnTts').textContent = on ? '🔊' : '🔇';
+  $('#btnTts').classList.toggle('active', on);
+  $('#btnTts').title = on ? 'Voz del chat: ACTIVADA (clic para apagar)' : 'Voz del chat: apagada (clic para encender)';
+}
+
+// ---------- chats (barra lateral) ----------
+function buildPlatforms() {
+  $('#platforms').innerHTML = CHAT_PLATFORMS.map((p) => [p, PLATFORM_INFO[p]]).map(([p, info]) => `
+    <div class="pcard" data-p="${p}" style="--pc:${info.color}">
+      <div class="phead">${platformLogo(p, 'badge')}<b>${info.name}</b>${p === 'facebook' ? '<a href="#" class="ptoken" title="Facebook necesita un token">🔑</a>' : ''}<span class="pviewers"></span><span class="pdot"></span></div>
+      <form class="prow"><input name="v" placeholder="${PLACEHOLDERS[p]}" autocomplete="off" spellcheck="false"><button type="submit" class="pbtn">Conectar</button></form>
+      <div class="pdetail"></div>
+    </div>`).join('');
+  document.querySelector('.ptoken')?.addEventListener('click', (e) => { e.preventDefault(); openDrawer('plataformas'); });
+  document.querySelectorAll('.pcard').forEach((card) => {
+    const p = card.dataset.p;
+    const input = card.querySelector('input');
+    input.addEventListener('input', renderPlatforms);
+    card.querySelector('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const value = input.value.trim();
+      const st = state.status[p]?.state;
+      if ((st === 'on' || st === 'connecting' || st === 'error') && value === state.settings.channels[p]) await api(`/api/disconnect/${p}`);
+      else if (value !== state.settings.channels[p]) { state.settings.channels[p] = value; await api('/api/settings', { [`channels.${p}`]: value }); renderChecklist(); }
+      else await api(`/api/connect/${p}`);
+    });
+  });
+}
+function renderPlatforms() {
+  if (!state.settings) return;
+  let viewers = 0, any = false;
+  for (const p of CHAT_PLATFORMS) {
+    const card = document.querySelector(`.pcard[data-p="${p}"]`);
+    const st = state.status[p] || { state: 'off' };
+    const input = card.querySelector('input');
+    if (document.activeElement !== input) input.value = state.settings.channels[p] || '';
+    card.dataset.state = st.state;
+    card.querySelector('.pdetail').textContent = st.state === 'off' && !st.detail ? '' : `${STATE_TEXT[st.state]}${st.detail ? ' · ' + st.detail : ''}`;
+    const same = input.value.trim() === (state.settings.channels[p] || '');
+    card.querySelector('.pbtn').textContent = st.state !== 'off' && same ? 'Desconectar' : 'Conectar';
+    const v = state.stats?.platforms?.[p]?.viewers;
+    card.querySelector('.pviewers').textContent = v != null ? `👁 ${v.toLocaleString('es')}` : '';
+    if (v != null && st.state === 'on') { viewers += v; any = true; }
+  }
+  $('#totalViewers').textContent = any ? viewers.toLocaleString('es') : '–';
+  if (state.stats) { $('#perMinute').textContent = state.stats.perMinute; $('#uniqueUsers').textContent = state.stats.uniqueUsers; }
+}
+
+// ---------- OBS ----------
+function renderOBS() {
+  const o = state.obs || {};
+  const pill = $('#obsPill');
+  pill.textContent = o.connected ? 'OBS conectado' : o.running ? 'OBS abriéndose…' : 'OBS cerrado';
+  pill.className = 'pill ' + (o.connected ? 'ok' : 'bad');
+  $('#btnOpenObs').hidden = !!o.running || !!o.connected;
+  const live = o.streaming || o.verticalStreaming;
+  const goBtn = $('#btnGoLive');
+  goBtn.textContent = live ? '■ Terminar directo' : '▶ Empezar directo';
+  goBtn.classList.toggle('on', !!live);
+  goBtn.disabled = !o.connected;
+  $('#liveTimer').hidden = !live;
+  if (live) $('#liveTimer b').textContent = fmtTime(o.stats?.duration || 0);
+  const s = o.stats || {};
+  $('#mKbps').textContent = o.streaming ? `${(s.kbps / 1000).toFixed(1)} Mb/s` : '–';
+  const d = $('#mDrop'); d.textContent = o.streaming ? `${s.droppedPct}%` : '–'; d.className = s.droppedPct > 1 ? 'bad' : '';
+  $('#mFps').textContent = o.connected ? s.fps : '–';
+  const c = $('#mCpu'); c.textContent = o.connected ? `${s.cpu}%` : '–'; c.className = s.cpu > 70 ? 'bad' : '';
+  $('#btnMic').textContent = o.micMuted ? '🔇' : '🎙️';
+  $('#btnMic').classList.toggle('danger', !!o.micMuted);
+  $('#btnMic').title = o.micMuted ? 'Micrófono SILENCIADO (clic para activar)' : 'Micrófono activo (clic para silenciar)';
+  $('#btnRec').classList.toggle('danger', !!o.recording);
+  const sc = (list, cur, action) => (list || []).map((n) => `<button class="scene ${n === cur ? 'on' : ''}" data-a="${action}" data-n="${esc(n)}">${esc(n)}</button>`).join('');
+  $('#scenesH').innerHTML = o.connected ? sc(o.scenes, o.scene, 'scene') : '<p class="muted">Abre OBS para ver tus escenas</p>';
+  $('#scenesV').innerHTML = o.connected ? sc(o.verticalScenes, o.verticalScene, 'verticalScene') || '<p class="muted">–</p>' : '';
+  const outs = [];
+  if (o.connected) {
+    outs.push(`<span class="out ${o.streaming ? 'on' : ''}">Principal</span>`);
+    for (const x of o.outputs || []) if (!x.vertical) outs.push(`<span class="out">${esc(x.name)}</span>`);
+    outs.push(`<span class="out ${o.verticalStreaming ? 'on' : ''}">Vertical</span>`);
+  }
+  $('#outputs').innerHTML = outs.join('');
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.scene'); if (!b) return;
+  api(`/api/obs/${b.dataset.a}`, { name: b.dataset.n });
+});
+$('#btnGoLive').onclick = async () => {
+  const live = state.obs.streaming || state.obs.verticalStreaming;
+  if (live) { if (confirm('¿Terminar el directo en todas las plataformas?')) api('/api/obs/stopAll'); return; }
+  const t = await (await fetch('/api/targets')).json();
+  if (!t.targets.some((x) => x.hasKey && x.enabled)) { toast('Primero pon tus claves de emisión'); openDrawer('emision'); return; }
+  toast('Empezando el directo…');
+  api('/api/obs/startAll');
+};
+$('#btnOpenObs').onclick = () => { api('/api/obs/open'); toast('Abriendo OBS…'); };
+$('#btnMic').onclick = () => api('/api/obs/toggleMic');
+$('#btnRec').onclick = () => api('/api/obs/toggleRecord');
+
+// ---------- filtros del feed ----------
+function buildFilters() {
+  $('#filters').innerHTML = Object.entries(PLATFORM_INFO).map(([p, info]) =>
+    `<button class="chip" data-p="${p}" style="--pc:${info.color}" title="Mostrar/ocultar ${info.name}">${platformLogo(p, 'badge')}<span>${info.name}</span></button>`).join('');
+  document.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => {
+    const p = c.dataset.p;
+    prefs.hidden = prefs.hidden.includes(p) ? prefs.hidden.filter((x) => x !== p) : [...prefs.hidden, p];
+    savePrefs(); applyPrefs(); rerender();
+  }));
+}
+function applyPrefs() {
+  document.querySelectorAll('.chip').forEach((c) => c.classList.toggle('off', prefs.hidden.includes(c.dataset.p)));
+  $('#eventsOnly').classList.toggle('active', prefs.eventsOnly);
+  $('#modsOnly').classList.toggle('active', prefs.modsOnly);
+}
+const visible = (m) => !prefs.hidden.includes(m.platform)
+  && (!prefs.eventsOnly || m.type === 'event')
+  && (!prefs.modsOnly || m.mod)
+  && (!state.settings?.ui.hideBots || !m.bot)
+  && (state.settings?.ui.showSpam !== false || !m.spam)
+  && (!query || `${m.user} ${m.text}`.toLowerCase().includes(query));
+
+// ---------- mensajes ----------
+const BADGE = { broadcaster: '🎙', moderator: '🛡', vip: '💎', verified: '✔', member: '⭐', subscriber: '⭐', founder: '🏅', og: '👑' };
+const time = (t) => new Date(t).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+function msgEl(m) {
+  const info = PLATFORM_INFO[m.platform];
+  const el = document.createElement('div');
+  el.className = ['msg', m.type === 'event' && 'event', m.value && 'donation', m.big && 'big', m.id === highlightedId && 'hl', m.mention && 'mention', m.first && 'first', m.bot && 'bot', m.blocked && 'blocked', m.spam && 'spam'].filter(Boolean).join(' ');
+  el.dataset.id = m.id;
+  el.style.setProperty('--pc', info.color);
+  const badges = [...new Set((m.badges || []).map((b) => BADGE[b]).filter(Boolean))].map((b) => `<span class="badge">${b}</span>`).join('');
+  const cur = state.settings?.donations.currency || 'USD';
+  el.innerHTML = `
+    <span class="mplat">${platformLogo(m.platform, state.settings?.ui.logoStyle || 'badge')}</span>
+    ${m.avatar ? `<img class="avatar" src="${esc(m.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="avatar ph">${esc((m.user || '?')[0].toUpperCase())}</span>`}
+    <div class="mbody">
+      <div class="mmeta"><b class="user" style="color:${readableColor(m.color, info.color)}">${esc(m.user)}</b>${badges}${m.first ? '<span class="tag new">nuevo</span>' : ''}${m.bot ? '<span class="tag">bot</span>' : ''}${m.spam ? `<span class="tag spam" title="${esc(m.spam.join(', '))}">spam: ${esc(m.spam[0])}</span>` : ''}${m.value ? `<span class="tag money">≈ ${money(m.value, cur)}</span>` : ''}<time>${time(m.time)}</time></div>
+      <div class="mtext">${m.giftImage ? `<img class="gift" src="${esc(m.giftImage)}" alt="" referrerpolicy="no-referrer">` : ''}${linkify(m.text)}${m.donationMessage ? `<div class="dmsg">“${esc(m.donationMessage)}”</div>` : ''}</div>
+    </div>
+    <div class="mact"><button data-act="hl" title="Destacar en el directo">📌</button><button data-act="say" title="Leer en voz alta">🔊</button><button data-act="copy" title="Copiar">📋</button></div>`;
+  return el;
+}
+function addMessage(m) {
+  messages.push(m);
+  const max = state.settings?.ui.maxMessages || 600;
+  if (messages.length > max * 2) messages.splice(0, messages.length - max);
+  const empty = feed.querySelector('.empty'); if (empty) empty.remove();
+  if (!visible(m)) return;
+  feed.appendChild(msgEl(m));
+  while (feed.children.length > max) feed.firstChild.remove();
+  if (stick) feed.scrollTop = feed.scrollHeight; else $('#resume').hidden = false;
+}
+function rerender() {
+  feed.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  messages.filter(visible).slice(-(state.settings?.ui.maxMessages || 600)).forEach((m) => frag.appendChild(msgEl(m)));
+  feed.appendChild(frag);
+  if (!feed.children.length) feed.innerHTML = `<div class="empty"><div>💬</div><p>Aún no hay mensajes.</p><p>Conecta tus chats a la izquierda o pulsa <b>🧪 Mensajes de prueba</b>.</p></div>`;
+  feed.scrollTop = feed.scrollHeight; stick = true;
+}
+feed.addEventListener('scroll', () => { stick = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 40; if (stick) $('#resume').hidden = true; });
+$('#resume').onclick = () => { feed.scrollTop = feed.scrollHeight; };
+feed.addEventListener('click', (e) => {
+  if (e.target.closest('a')) return;
+  const el = e.target.closest('.msg'); if (!el) return;
+  const m = messages.find((x) => x.id === el.dataset.id);
+  const act = e.target.closest('[data-act]')?.dataset.act || 'hl';
+  if (act === 'hl') api('/api/highlight', { id: el.dataset.id === highlightedId ? null : el.dataset.id });
+  else if (act === 'say' && m) api('/api/tts/test', { text: `${m.user} dice: ${m.text}` });
+  else if (act === 'copy' && m) navigator.clipboard.writeText(`${m.user}: ${m.text}`).then(() => toast('Copiado'));
+});
+function setHighlight(m) {
+  highlightedId = m?.id || null;
+  document.querySelectorAll('.msg.hl').forEach((x) => x.classList.remove('hl'));
+  if (m) document.querySelector(`.msg[data-id="${m.id}"]`)?.classList.add('hl');
+  $('#highlightBar').hidden = !m;
+  $('#hlText').textContent = m ? `${m.user}: ${m.text}` : '';
+}
+
+// sonidos y voz en el panel (si así está configurado)
+const panelWants = (o) => o === 'panel' || o === 'both';
+function panelSounds(m) {
+  const s = state.settings; if (!s || !panelWants(s.sounds.output) || m.bot || m.spam) return;
+  if (m.big) Sounds.play(s.donations.bigSound, s.sounds.volume);
+  else if (m.type === 'event') Sounds.play(s.alerts.enabled ? s.alerts.sound : s.sounds.event, s.sounds.volume);
+  else if (m.mention) Sounds.play(s.sounds.mention, s.sounds.volume);
+  else Sounds.play(s.sounds.newMessage, s.sounds.volume);
+}
+Voice.onChange((n, item) => { $('#ttsQueue').textContent = n ? `${n} en cola` : ''; });
+document.addEventListener('pointerdown', () => Sounds.unlock(), { once: true });
+
+function renderMoney() {
+  const i = state.interactive; if (!i || !state.settings) return;
+  $('#totalMoney').textContent = money(i.donations.total, state.settings.donations.currency);
+  $('#totalLikes').textContent = (i.counters.likes || 0).toLocaleString('es');
+}
+
+// ---------- lista de primeros pasos ----------
+async function renderChecklist() {
+  if (DOCK || !state.settings) return;
+  const t = await (await fetch('/api/targets')).json().catch(() => null);
+  const steps = [
+    [CHAT_PLATFORMS.some((p) => state.settings.channels[p]), 'Escribe tu canal en los chats de la izquierda', null],
+    [t?.targets.some((x) => x.hasKey), 'Pon tus claves de emisión', () => openDrawer('emision')],
+    [state.obs.connected, 'Abre OBS', () => api('/api/obs/open')],
+  ];
+  const done = steps.filter((s) => s[0]).length;
+  const el = $('#checklist');
+  if (done === steps.length || localStorage.getItem('checklist-hidden') === '1') { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = `<b>Primeros pasos (${done}/${steps.length})</b>` + steps.map(([ok, label], i) =>
+    `<button class="step ${ok ? 'done' : ''}" data-i="${i}">${ok ? '✓' : i + 1} ${label}</button>`).join('') + '<button class="btn icon small" id="hideCl" title="Ocultar">✕</button>';
+  el.querySelectorAll('.step').forEach((b) => b.onclick = () => steps[b.dataset.i][2]?.());
+  el.querySelector('#hideCl').onclick = () => { localStorage.setItem('checklist-hidden', '1'); el.hidden = true; };
+}
+
+// ---------- barra de herramientas ----------
+$('#search').addEventListener('input', (e) => { query = e.target.value.trim().toLowerCase(); rerender(); });
+$('#eventsOnly').onclick = () => { prefs.eventsOnly = !prefs.eventsOnly; savePrefs(); applyPrefs(); rerender(); };
+$('#modsOnly').onclick = () => { prefs.modsOnly = !prefs.modsOnly; savePrefs(); applyPrefs(); rerender(); };
+$('#bigger').onclick = () => saveSetting('ui.fontSize', Math.min(30, state.settings.ui.fontSize + 1));
+$('#smaller').onclick = () => saveSetting('ui.fontSize', Math.max(11, state.settings.ui.fontSize - 1));
+$('#clearBtn').onclick = () => api('/api/clear');
+$('#testBtn').onclick = () => api('/api/test');
+$('#setupBtn').onclick = () => openDrawer('emision');
+document.querySelectorAll('[data-open]').forEach((el) => el.onclick = () => openDrawer(el.dataset.open));
+$('#hlClear').onclick = () => api('/api/highlight', { id: null });
+$('#btnTts').onclick = () => { Sounds.unlock(); saveSetting('tts.enabled', !state.settings.tts.enabled); toast(state.settings.tts.enabled ? 'Voz del chat activada' : 'Voz del chat apagada'); };
+$('#btnSkip').onclick = () => { api('/api/tts/skip'); Voice.skip(); };
+$('#btnSettings').onclick = () => openDrawer();
+$('#closeDrawer').onclick = closeDrawer;
+$('#drawerBg').onclick = closeDrawer;
+$('#advToggle').onchange = (e) => toggleAdvanced(e.target.checked);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeDrawer();
+  if (!e.ctrlKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'f') { e.preventDefault(); $('#search').focus(); }
+  else if (k === 'm') { e.preventDefault(); $('#btnMic').click(); }
+  else if (k === 't') { e.preventDefault(); $('#btnTts').click(); }
+  else if (e.code === 'Space') { e.preventDefault(); $('#btnSkip').click(); }
+});
+
+// ---------- tiempo real ----------
+buildPlatforms(); buildFilters(); applyPrefs();
+connectSocket((d) => {
+  switch (d.kind) {
+    case 'init':
+      Object.assign(state, { settings: d.settings, status: d.status, stats: d.stats, obs: d.obs, interactive: d.interactive });
+      messages = d.history; applySettings(); renderPlatforms(); renderOBS(); rerender(); renderChecklist(); renderMoney();
+      break;
+    case 'interactive':
+      state.interactive = d.data; renderMoney();
+      if (currentTab === 'interactivo' && $('#drawer').classList.contains('open') && !document.activeElement?.closest('#drawer')) renderInteractive($('#drawerBody'));
+      break;
+    case 'giveaway-winner': toast(`🎉 Ganador del sorteo: ${d.winner.user} (${PLATFORM_INFO[d.winner.platform]?.name || ''})`); Sounds.play('fanfarria', 70); break;
+    case 'message': addMessage(d.msg); panelSounds(d.msg); break;
+    case 'status': state.status = d.status; renderPlatforms(); break;
+    case 'stats':
+      state.stats = d.stats; renderPlatforms();
+      if (currentTab === 'stats' && $('#drawer').classList.contains('open')) renderStats($('#drawerBody'));
+      break;
+    case 'obs': { const was = state.obs.connected; state.obs = d.obs; renderOBS(); if (was !== d.obs.connected) renderChecklist(); break; }
+    case 'settings': {
+      const focused = document.activeElement?.closest('#drawer');
+      state.settings = d.settings; applySettings(); renderPlatforms();
+      if ($('#drawer').classList.contains('open') && !focused) renderDrawer();
+      break;
+    }
+    case 'clear': messages = []; rerender(); break;
+    case 'highlight': setHighlight(d.msg); break;
+    // las voces de Windows solo funcionan en el panel, así que ahí suenan siempre
+    case 'tts': if (panelWants(d.item.output) || d.item.engine === 'windows') Voice.add(d.item); break;
+    case 'tts-skip': Voice.skip(); break;
+    case 'tts-clear': Voice.clear(); break;
+    case 'notice': toast(d.text); break;
+  }
+}, () => { $('#conn').textContent = 'En línea'; $('#conn').className = 'ok'; },
+() => { $('#conn').textContent = 'Servidor apagado… reintentando'; $('#conn').className = 'bad'; });

@@ -1,0 +1,18 @@
+# dependencias
+node_modules/
+
+# datos personales: NUNCA se suben (canales, tokens, claves de emisión, chat guardado)
+settings.json
+config.json
+destinos.json
+registros/
+.npmrc
+
+# sonidos propios de cada usuario
+sonidos/*
+!sonidos/.gitkeep
+
+# sistema
+.DS_Store
+Thumbs.db
+*.log
