@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Pantalla de directo</title>
+<!-- Pantallas de "Empezamos en breve", "Volvemos enseguida" y "Fin del directo" para OBS.
+     ?tipo=inicio | pausa | fin     &v=1 para la versión vertical (1080x1920)
+     El nombre, colores, textos y redes se cambian en el panel → Ajustes → General → Marca. -->
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0814; font-family: "Segoe UI", system-ui, sans-serif; color: #fff; }
+  .bg { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(ellipse at 50% 120%, color-mix(in srgb, var(--c1) 45%, #0b0814), #0b0814 70%); }
+  .blob { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(90px); opacity: .55; animation: float 18s ease-in-out infinite alternate; }
+  .b1 { background: var(--c1); left: -15vmax; top: -20vmax; }
+  .b2 { background: var(--c2); right: -20vmax; bottom: -25vmax; animation-delay: -6s; }
+  .b3 { background: color-mix(in srgb, var(--c1) 50%, var(--c2)); left: 30%; top: 40%; width: 35vmax; height: 35vmax; animation-delay: -12s; opacity: .35; }
+  .grid { position: absolute; inset: -50%; background-image: linear-gradient(#ffffff0a 1px, transparent 1px), linear-gradient(90deg, #ffffff0a 1px, transparent 1px);
+    background-size: 60px 60px; transform: perspective(600px) rotateX(60deg) translateY(30%); animation: grid 8s linear infinite; }
+  .content { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 1.2vmin; }
+  .name { font-size: 17vmin; font-weight: 900; letter-spacing: .06em; line-height: 1;
+    background: linear-gradient(90deg, #fff, color-mix(in srgb, var(--c2) 60%, #fff), #fff); background-size: 200% 100%; -webkit-background-clip: text; color: transparent;
+    filter: drop-shadow(0 6px 30px color-mix(in srgb, var(--c1) 70%, transparent)); animation: shine 5s linear infinite; }
+  body.v .name { font-size: 22vmin; }
+  body.v .status { font-size: 4.4vmin; letter-spacing: .14em; }
+  .status { font-size: 5vmin; font-weight: 800; letter-spacing: .25em; padding: .4em 1.2em; border-radius: 999px;
+    background: linear-gradient(90deg, var(--c1), var(--c2)); box-shadow: 0 10px 40px color-mix(in srgb, var(--c2) 50%, transparent); }
+  .status .dot { display: inline-block; width: .55em; height: .55em; border-radius: 50%; background: #fff; margin-right: .5em; animation: blink 1.2s infinite; vertical-align: .05em; }
+  .tagline { font-size: 3.4vmin; opacity: .85; font-weight: 500; }
+  .count { font-size: 9vmin; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .05em; }
+  .socials { display: flex; gap: 1.2em; flex-wrap: wrap; justify-content: center; font-size: 3vmin; font-weight: 600; margin-top: 1vmin; }
+  .socials span { background: #ffffff14; border: 1px solid #ffffff22; padding: .3em .8em; border-radius: 999px; }
+  .chat { position: absolute; left: 3vmin; bottom: 3vmin; width: 32vmax; display: flex; flex-direction: column; gap: .6vmin; font-size: 2.4vmin; }
+  body.v .chat { left: 4vmin; right: 4vmin; width: auto; bottom: 6vmin; font-size: 3vmin; }
+  .chat .m { display: flex; gap: .5em; align-items: center; background: #0008; padding: .35em .7em; border-radius: 12px; animation: in .4s ease-out; }
+  .chat .m b { white-space: nowrap; }
+  @keyframes float { to { transform: translate(10vmax, 8vmax) scale(1.15); } }
+  @keyframes grid { to { background-position: 0 60px, 60px 0; } }
+  @keyframes shine { to { background-position: -200% 0; } }
+  @keyframes blink { 50% { opacity: .2; } }
+  @keyframes in { from { opacity: 0; transform: translateY(10px); } }
+</style>
+</head>
+<body>
+<div class="bg"><div class="grid"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+<div class="content">
+  <div class="name" id="name"></div>
+  <div class="status" id="status"></div>
+  <div class="count" id="count" hidden></div>
+  <div class="tagline" id="tagline"></div>
+  <div class="socials" id="socials"></div>
+</div>
+<div class="chat" id="chat"></div>
+<script src="common.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  const tipo = q.get('tipo') || 'inicio';
+  if (q.get('v') === '1') document.body.classList.add('v');
+  // tipo=fondo: solo el fondo animado (para poner detrás de la pantalla del móvil o de la cámara)
+  if (tipo === 'fondo') { document.querySelector('.content').hidden = true; document.getElementById('chat').hidden = true; }
+  let B = null, endAt = null, timer = null;
+  const $ = (id) => document.getElementById(id);
+  function apply(s) {
+    B = s.branding;
+    document.body.style.setProperty('--c1', B.color1);
+    document.body.style.setProperty('--c2', B.color2);
+    $('name').textContent = B.name || '';
+    $('name').hidden = !B.name;
+    const text = { inicio: B.startText, pausa: B.pauseText, fin: B.endText }[tipo] || '';
+    $('status').innerHTML = `${tipo !== 'fin' ? '<span class="dot"></span>' : ''}${esc(text)}`;
+    $('tagline').textContent = B.tagline || '';
+    $('socials').innerHTML = String(B.socials || '').split(/\r?\n|,/).map((x) => x.trim()).filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('');
+    $('chat').hidden = !B.showChat || tipo === 'fin' || tipo === 'fondo';
+    if (tipo === 'inicio' && B.countdown > 0) {
+      // la cuenta atrás empieza cuando la escena se muestra (OBS recarga la página al activarla)
+      if (!endAt) endAt = Date.now() + B.countdown * 60000;
+      clearInterval(timer); timer = setInterval(tick, 500); tick();
+    } else $('count').hidden = true;
+  }
+  function tick() {
+    const left = Math.max(0, endAt - Date.now());
+    const m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
+    $('count').hidden = false;
+    $('count').textContent = left > 0 ? `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : '¡YA EMPEZAMOS!';
+  }
+  function addChat(m) {
+    if (!B?.showChat || m.type === 'event' || m.bot || m.spam) return;
+    const el = document.createElement('div'); el.className = 'm';
+    el.innerHTML = `${platformLogo(m.platform)}<b style="color:${readableColor(m.color, PLATFORM_INFO[m.platform]?.color || '#fff')}">${esc(m.user)}</b><span>${esc(m.blocked ? m.masked : m.text)}</span>`;
+    $('chat').appendChild(el);
+    while ($('chat').children.length > 5) $('chat').firstChild.remove();
+  }
+  connectSocket((d) => {
+    if (d.kind === 'init' || d.kind === 'settings') apply(d.settings);
+    else if (d.kind === 'message') addChat(d.msg);
+  });
+</script>
+</body>
+</html>

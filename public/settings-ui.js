@@ -16,7 +16,19 @@ const SCHEMA = {
     { k: 'ui.hideBots', t: 'switch', label: 'Ocultar bots en el panel', help: 'Los bots de la lista de Filtros nunca salen en pantalla ni se leen.' },
     { k: 'ui.animate', t: 'switch', label: 'Animaciones', adv: true },
     { k: 'ui.maxMessages', t: 'range', label: 'Mensajes guardados en pantalla', min: 100, max: 2000, step: 100, adv: true },
+    { h: 'Tu marca (pantallas de inicio, pausa y fin)' },
+    { k: 'branding.name', t: 'text', label: 'Tu nombre de streamer' },
+    { k: 'branding.tagline', t: 'text', label: 'Frase debajo (opcional)', help: 'Ej: "Juegos de móvil todos los días"' },
+    { k: 'branding.socials', t: 'textarea', label: 'Tus redes (una por línea)', help: 'Ej: TikTok @tuusuario' },
+    { k: 'branding.countdown', t: 'range', label: 'Cuenta atrás en "Empezamos en breve"', min: 0, max: 30, unit: ' min', help: '0 = sin cuenta atrás. Empieza al mostrar la escena.' },
+    { k: 'branding.showChat', t: 'switch', label: 'Mostrar el chat en las pantallas de inicio y pausa' },
+    { k: 'branding.color1', t: 'color', label: 'Color 1', adv: true },
+    { k: 'branding.color2', t: 'color', label: 'Color 2', adv: true },
+    { k: 'branding.startText', t: 'text', label: 'Texto de inicio', adv: true },
+    { k: 'branding.pauseText', t: 'text', label: 'Texto de pausa', adv: true },
+    { k: 'branding.endText', t: 'text', label: 'Texto de fin', adv: true },
     { h: 'Funcionamiento' },
+    { k: 'ui.platformsShown', t: 'platformlist', label: 'Plataformas en la columna izquierda', help: 'Las que no uses se ocultan (si les pones canal, se muestran igual).' },
     { k: 'autoConnect', t: 'switch', label: 'Conectar los chats al abrir' },
     { k: 'log.enabled', t: 'switch', label: 'Guardar el chat en archivos de texto', help: 'Se guardan en LectorChat\\registros, un archivo por día.' },
     { t: 'buttons', adv: true, buttons: [['📁 Carpeta de registros', () => api('/api/open-folder/registros')], ['📁 Grabaciones', () => api('/api/open-folder/grabaciones')], ['↺ Restablecer apariencia', () => resetSection('ui')]] },
@@ -328,6 +340,16 @@ function renderField(f) {
       c.querySelectorAll('input').forEach((i) => i.onchange = () => saveSetting(`${f.k}.${i.dataset.p}`, i.checked));
       return row(f.label, c, f.help, 'wide');
     }
+    case 'platformlist': {
+      const all = ['twitch', 'youtube', 'kick', 'tiktok', 'facebook', 'rumble'];
+      const c = mk(all.map((p) => `<label class="pchk" style="--pc:${PLATFORM_INFO[p].color}"><input type="checkbox" data-p="${p}" ${(v || all).includes(p) ? 'checked' : ''}>${PLATFORM_ICONS[p]}${PLATFORM_INFO[p].name}</label>`).join(''));
+      c.classList.add('pchks');
+      c.querySelectorAll('input').forEach((i) => i.onchange = () => {
+        saveSetting(f.k, [...c.querySelectorAll('input:checked')].map((x) => x.dataset.p));
+        renderPlatforms();
+      });
+      return row(f.label, c, f.help, 'wide');
+    }
     case 'voice': return voiceField(f, v);
     case 'sound': {
       const c = mk(`<select></select><button class="btn icon small" title="Escuchar">▶</button>`);
@@ -568,6 +590,19 @@ function renderHelp(body) {
       <li>Pulsa <b>▶ Empezar directo</b> arriba: empieza a la vez en todas las plataformas con clave.</li>
       <li>Para terminar, pulsa <b>■ Terminar directo</b>.</li>
     </ol>
+    <h4>📱 Jugar con el móvil Android (RedMagic, etc.)</h4>
+    <ol class="help">
+      <li>En el móvil: <b>Ajustes → Acerca del teléfono</b> → toca 7 veces <b>Número de compilación</b> (se activan las "Opciones de desarrollador").</li>
+      <li><b>Ajustes → Sistema → Opciones de desarrollador</b> → activa <b>Depuración USB</b>.</li>
+      <li>Conecta el móvil al PC con el cable USB. Si sale <i>"¿Permitir depuración USB?"</i>, marca <b>Permitir siempre</b> y acepta.</li>
+      <li>En el panel (columna izquierda) pulsa <b>📱 Mostrar pantalla</b>. Sale en las escenas <b>Móvil horizontal / Móvil vertical</b> y <b>Vertical: móvil…</b> de TikTok, con el sonido del juego.</li>
+      <li>Usa la escena según cómo juegues: horizontal (Free Fire, CoD, PUBG…) o vertical.</li>
+    </ol>
+    <h4>🍎 iPhone / iPad</h4>
+    <ul class="help">
+      <li><b>Por cable (lo más estable):</b> adaptador oficial de Apple a HDMI + capturadora USB (tipo Elgato o una genérica). En OBS añade "Dispositivo de captura de vídeo" en las escenas de móvil.</li>
+      <li><b>Sin cable (AirPlay):</b> una app receptora de AirPlay en el PC (LonelyScreen, AirServer o 5KPlayer). Duplica la pantalla y en OBS cambia la fuente "Pantalla del móvil" para capturar esa ventana.</li>
+    </ul>
     <h4>Trucos</h4>
     <ul class="help">
       <li><b>Haz clic en un mensaje</b> y saldrá destacado en el directo. Otro clic lo quita.</li>

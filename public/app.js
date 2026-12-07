@@ -50,8 +50,17 @@ function applySettings() {
 }
 
 // ---------- chats (barra lateral) ----------
+// plataformas visibles en la columna izquierda (las que elegiste + las que tengan canal puesto)
+const shownPlatforms = () => {
+  const s = state.settings; if (!s) return CHAT_PLATFORMS;
+  const shown = s.ui.platformsShown || CHAT_PLATFORMS;
+  return CHAT_PLATFORMS.filter((p) => shown.includes(p) || s.channels[p]);
+};
+let builtFor = '';
 function buildPlatforms() {
-  $('#platforms').innerHTML = CHAT_PLATFORMS.map((p) => [p, PLATFORM_INFO[p]]).map(([p, info]) => `
+  const list = shownPlatforms();
+  builtFor = list.join(',');
+  $('#platforms').innerHTML = list.map((p) => [p, PLATFORM_INFO[p]]).map(([p, info]) => `
     <div class="pcard" data-p="${p}" style="--pc:${info.color}">
       <div class="phead">${platformLogo(p, 'badge')}<b>${info.name}</b>${p === 'facebook' ? '<a href="#" class="ptoken" title="Facebook necesita un token">🔑</a>' : ''}<span class="pviewers"></span><span class="pdot"></span></div>
       <form class="prow"><input name="v" placeholder="${PLACEHOLDERS[p]}" autocomplete="off" spellcheck="false"><button type="submit" class="pbtn">Conectar</button></form>
@@ -74,9 +83,11 @@ function buildPlatforms() {
 }
 function renderPlatforms() {
   if (!state.settings) return;
+  if (shownPlatforms().join(',') !== builtFor) { buildPlatforms(); buildFilters(); applyPrefs(); }
   let viewers = 0, any = false;
   for (const p of CHAT_PLATFORMS) {
     const card = document.querySelector(`.pcard[data-p="${p}"]`);
+    if (!card) continue;
     const st = state.status[p] || { state: 'off' };
     const input = card.querySelector('input');
     if (document.activeElement !== input) input.value = state.settings.channels[p] || '';
@@ -144,7 +155,7 @@ $('#btnRec').onclick = () => api('/api/obs/toggleRecord');
 
 // ---------- filtros del feed ----------
 function buildFilters() {
-  $('#filters').innerHTML = Object.entries(PLATFORM_INFO).map(([p, info]) =>
+  $('#filters').innerHTML = [...shownPlatforms(), 'externo'].map((p) => [p, PLATFORM_INFO[p]]).map(([p, info]) =>
     `<button class="chip" data-p="${p}" style="--pc:${info.color}" title="Mostrar/ocultar ${info.name}">${platformLogo(p, 'badge')}<span>${info.name}</span></button>`).join('');
   document.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => {
     const p = c.dataset.p;
@@ -233,6 +244,32 @@ function panelSounds(m) {
 }
 Voice.onChange((n, item) => { $('#ttsQueue').textContent = n ? `${n} en cola` : ''; });
 document.addEventListener('pointerdown', () => Sounds.unlock(), { once: true });
+
+// ---------- móvil Android (scrcpy) ----------
+let phoneRunning = false;
+async function refreshPhone() {
+  if (DOCK) return;
+  try {
+    const p = await (await fetch('/api/phone')).json();
+    const st = $('#phoneStatus'), btn = $('#phoneBtn');
+    phoneRunning = p.running;
+    if (!p.installed) { $('#phoneBox').hidden = true; return; }
+    const dev = p.devices.find((d) => d.state === 'device');
+    if (p.running) { st.textContent = `✅ ${dev?.model || 'Móvil'} en pantalla`; st.className = 'ok'; }
+    else if (dev) { st.textContent = `📱 ${dev.model} conectado`; st.className = ''; }
+    else if (p.unauthorized) { st.textContent = 'Acepta "Depuración USB" en el móvil'; st.className = 'warn'; }
+    else { st.innerHTML = 'Conecta el móvil por USB <a href="#" id="phoneHelp">¿cómo?</a>'; st.className = 'muted'; $('#phoneHelp').onclick = (e) => { e.preventDefault(); openDrawer('ayuda'); }; }
+    if (p.error && !p.running) { st.textContent = '⚠ ' + p.error; st.className = 'warn'; }
+    btn.hidden = !dev && !p.running;
+    btn.textContent = p.running ? '✖ Quitar pantalla' : '📱 Mostrar pantalla';
+  } catch {}
+}
+$('#phoneBtn').onclick = async () => {
+  const r = await api(phoneRunning ? '/api/phone/stop' : '/api/phone/start');
+  if (r?.ok && !phoneRunning) toast('Abriendo la pantalla del móvil… (sale en las escenas "Móvil")');
+  setTimeout(refreshPhone, 1500);
+};
+setInterval(refreshPhone, 5000); refreshPhone();
 
 function renderMoney() {
   const i = state.interactive; if (!i || !state.settings) return;

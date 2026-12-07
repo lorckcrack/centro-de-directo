@@ -16,6 +16,7 @@ import { createOBS } from './lib/obs.js';
 import { createAntiSpam, normalizeFancy } from './lib/antispam.js';
 import { createInteractive } from './lib/interactive.js';
 import { createExternalDonations } from './lib/donations.js';
+import { createPhone } from './lib/phone.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -30,7 +31,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 const soundsDir = path.join(__dirname, 'sonidos');
 fs.mkdirSync(soundsDir, { recursive: true });
 app.use('/sonidos', express.static(soundsDir));
-for (const page of ['overlay', 'alerts', 'audio', 'widgets']) app.get(`/${page}`, (_q, r) => r.sendFile(path.join(__dirname, 'public', `${page}.html`)));
+for (const page of ['overlay', 'alerts', 'audio', 'widgets', 'pantalla']) app.get(`/${page}`, (_q, r) => r.sendFile(path.join(__dirname, 'public', `${page}.html`)));
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
@@ -279,6 +280,12 @@ app.get('/tts/:id.mp3', (req, res) => {
   if (!buf) return res.status(404).end();
   res.set('Content-Type', 'audio/mpeg').send(buf);
 });
+
+// Móvil Android (scrcpy)
+const phone = createPhone({ dir: settings.scrcpyPath || path.join(ROOT, 'Tools', 'scrcpy') });
+app.get('/api/phone', wrap(async (_q, res) => res.json(await phone.status())));
+app.post('/api/phone/start', wrap(async (_q, res) => { await phone.start(settings.phone); ok(res); }));
+app.post('/api/phone/stop', (_q, res) => { phone.stop(); ok(res); });
 
 // OBS
 app.get('/api/obs', (_q, r) => r.json(obs.state));

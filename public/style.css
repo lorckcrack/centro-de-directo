@@ -64,6 +64,8 @@ kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 4
 .sidebar h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0 0 8px; }
 .sidebar h3 small { text-transform: none; letter-spacing: 0; opacity: .7; }
 .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.phone { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 11px; padding: 8px 10px; font-size: 13px; }
+.phone .ok { color: var(--ok); } .phone .warn { color: #fbbf24; } .phone a { color: var(--accent); }
 .totals .clickable { cursor: pointer; } .totals .clickable:hover { border-color: var(--accent); }
 .msg.spam { opacity: .45; } .msg.spam:hover { opacity: .9; }
 .tag.spam { background: color-mix(in srgb, var(--bad) 25%, transparent); border-color: var(--bad); color: #fca5a5; }
