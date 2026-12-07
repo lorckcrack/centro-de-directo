@@ -28,8 +28,10 @@ Si haces directo en varias plataformas a la vez, ya no tienes que tener cinco pe
 
 1. Instala **[Node.js](https://nodejs.org)** (versión LTS, botón verde) si no lo tienes.
 2. Descarga este proyecto: botón verde **Code → Download ZIP**, y descomprímelo.
-3. Haz doble clic en **`Iniciar.bat`**.
-   La primera vez instala lo necesario (tarda un minuto). Después se abre el panel en tu navegador: **http://localhost:4747**
+3. Haz doble clic en **`Iniciar.vbs`**. Se abre el panel como una aplicación, sin ventanas de consola. La primera vez instala lo necesario (tarda un minuto).
+   - Truco: clic derecho en `Iniciar.vbs` → *Enviar a → Escritorio (crear acceso directo)*, y cámbiale el icono por `public/icono.ico`.
+   - Si algo falla, abre `Iniciar.bat`: hace lo mismo pero enseña la consola con los mensajes de error.
+   - Si no usas el panel ni OBS durante 2 minutos, el lector se cierra solo.
 4. En la columna de la izquierda escribe el nombre de tu canal en cada plataforma y pulsa **Conectar**. ¡Listo!
 
 ### Añadirlo a OBS

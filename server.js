@@ -110,7 +110,12 @@ function emit(msg) {
 }
 function setStatus(platform, state, detail = '') {
   status[platform] = { state, detail };
-  if (state === 'on') retry[platform] = 0;
+  if (state === 'on' || state === 'off') retry[platform] = 0;
+  if (state === 'error') {
+    // espera creciente (10 s, 20 s, 40 s… máx. 60 s); si la plataforma nos limitó o bloqueó, 3 minutos
+    const limited = /bloque|limit/i.test(detail);
+    nextTry[platform] = Date.now() + (limited ? 180000 : Math.min(10000 * 2 ** (retry[platform] || 0), 60000));
+  }
   broadcast({ kind: 'status', status });
   console.log(`[${platform}] ${state}${detail ? ' - ' + detail : ''}`);
 }
@@ -146,12 +151,21 @@ setInterval(() => {
   const now = Date.now();
   for (const p of PLATFORMS) {
     if (!settings.channels[p] || status[p].state !== 'error') continue;
-    if (now < (nextTry[p] || 0)) continue;
+    if (!(now >= (nextTry[p] ?? 0))) continue;
     retry[p] = Math.min((retry[p] || 0) + 1, 6);
-    nextTry[p] = now + Math.min(10000 * 2 ** (retry[p] - 1), 60000);
+    nextTry[p] = Infinity; // se recalcula cuando vuelva a fallar
     connect(p);
   }
 }, 2000);
+
+// Cierre automático: si no queda nada abierto (ni el panel ni OBS con sus fuentes) durante 2 minutos,
+// el servidor se apaga solo para no quedarse en segundo plano. Desactivable con QUEDARSE_ABIERTO=1.
+let emptySince = Date.now();
+setInterval(() => {
+  if (process.env.QUEDARSE_ABIERTO === '1') return;
+  if (wss.clients.size > 0 || obs.state.running) { emptySince = Date.now(); return; }
+  if (Date.now() - emptySince > 120000) { console.log('Nada abierto desde hace 2 minutos: cerrando el Centro de Directo.'); process.exit(0); }
+}, 10000);
 
 wss.on('connection', (ws) => {
   ws.send(JSON.stringify({ kind: 'init', settings, status, stats: statsPublic(), history: history.slice(-300), obs: obs.state, interactive: interactive.publicState() }));
