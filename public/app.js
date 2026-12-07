@@ -206,6 +206,8 @@ $('#btnGoLive').onclick = async () => {
 $('#btnOpenObs').onclick = () => { api('/api/obs/open'); toast('Abriendo OBS…'); };
 $('#btnMic').onclick = () => api('/api/obs/toggleMic');
 $('#btnRec').onclick = () => api('/api/obs/toggleRecord');
+$('#btnClip').onclick = async () => { const r = await api('/api/obs/saveClip'); if (r?.ok) toast('✂️ Clip guardado en Grabaciones\\Clips'); };
+document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#btnClip').click(); } });
 
 // ---------- filtros del feed ----------
 function buildFilters() {
