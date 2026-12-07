@@ -30,7 +30,6 @@ const SCHEMA = {
     { k: 'branding.pauseText', t: 'text', label: 'Texto de pausa', adv: true },
     { k: 'branding.endText', t: 'text', label: 'Texto de fin', adv: true },
     { h: 'Funcionamiento' },
-    { k: 'ui.platformsShown', t: 'platformlist', label: 'Plataformas en la columna izquierda', help: 'Las que no uses se ocultan (si les pones canal, se muestran igual).' },
     { k: 'autoConnect', t: 'switch', label: 'Conectar los chats al abrir' },
     { k: 'log.enabled', t: 'switch', label: 'Guardar el chat en archivos de texto', help: 'Se guardan en LectorChat\\registros, un archivo por día.' },
     { t: 'buttons', adv: true, buttons: [['📁 Carpeta de registros', () => api('/api/open-folder/registros')], ['📁 Grabaciones', () => api('/api/open-folder/grabaciones')], ['↺ Restablecer apariencia', () => resetSection('ui')]] },
@@ -179,7 +178,7 @@ const SCHEMA = {
     { h: 'TikTok' },
     { k: 'channels.tiktokSignKey', t: 'secret', label: 'Clave de Euler Stream (opcional)', help: 'TikTok limita cuántas veces se puede conectar el chat. Con una clave gratis de eulerstream.com el chat de TikTok es mucho más estable.' },
     { h: 'Facebook' },
-    { k: 'channels.facebookToken', t: 'secret', label: 'Token de acceso de tu página', help: 'developers.facebook.com/tools/explorer → elige tu página → permisos pages_read_engagement y pages_read_user_content → Generar token. En la columna izquierda escribe el nombre o ID de tu página.' },
+    { k: 'channels.facebookToken', t: 'secret', label: 'Token de acceso de tu página', help: 'developers.facebook.com/tools/explorer → elige tu página → permisos pages_read_engagement y pages_read_user_content → Generar token. Luego añade la cuenta de Facebook con "+ Añadir" (nombre o ID de tu página).' },
     { h: 'Rumble' },
     { t: 'note', text: 'En rumble.com/account/livestream-api crea tu enlace "Live Stream API" y pégalo en la tarjeta de Rumble de la izquierda.' },
     { h: 'Kick' },
@@ -441,55 +440,99 @@ const LOCALES = { 'es-ES': 'España', 'es-MX': 'México', 'es-AR': 'Argentina', 
 const localeName = (l) => LOCALES[l] || l;
 
 // ---------- Pestaña Emisión (claves) ----------
+// logo de cada destino (twitch_v → twitch, youtube_shorts → youtube…; el resto, icono genérico)
+function destLogo(type) {
+  const base = type.replace(/_(v|shorts)$/, '');
+  if (PLATFORM_INFO[base] && base !== 'externo') return platformLogo(base, 'badge');
+  const emoji = { trovo: '🟢', x: '✖️', linkedin: '💼', instagram: '📸', dlive: '🔷', bilibili: '📺', vk: '🅥', custom_h: '📡', custom_v: '📡' }[type] || '📡';
+  return `<span class="plogo badge" style="background:#334;color:#fff;font-size:.9em">${emoji}</span>`;
+}
+// aplica cambios de destinos; si OBS está abierto, lo cierra un momento y lo vuelve a abrir
+async function applyTargetOps(ops) {
+  const post = async () => (await fetch('/api/targets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ops }) })).json();
+  let j = await post(), reopen = false;
+  if (j.error === 'OBS_ABIERTO') {
+    if (state.obs.streaming || state.obs.verticalStreaming) { toast('⚠ Termina el directo antes de cambiar los destinos'); return false; }
+    if (!confirm('Para guardar hay que cerrar OBS un momento. ¿Lo cierro y lo vuelvo a abrir?')) return false;
+    toast('Cerrando OBS un momento…');
+    const c = await api('/api/obs/close'); if (!c?.ok) { toast('⚠ ' + (c?.error || 'No se pudo cerrar OBS')); return false; }
+    j = await post(); reopen = true;
+  }
+  if (!j.ok) { toast('⚠ ' + j.error); return false; }
+  if (reopen) await api('/api/obs/open');
+  toast('✓ Guardado en OBS');
+  renderChecklist(); renderDestSide();
+  return true;
+}
+let targetsCache = null;
 async function renderTargets(body) {
   body.innerHTML = '<p class="muted">Cargando…</p>';
-  const r = await (await fetch('/api/targets')).json();
-  const group = (canvas, title, desc) => `
-    <h4>${title}</h4><p class="muted small">${desc}</p>
-    ${r.targets.filter((t) => t.canvas === canvas).map((t) => `
-      <div class="target ${t.hasKey ? 'set' : ''}" data-id="${t.id}">
-        <div class="target-head"><b>${esc(t.name)}</b>${t.main ? '<span class="tag">Salida principal</span>' : ''}${t.hasKey ? `<span class="tag ok">✓ ${t.enabled ? 'Activa' : 'Pausada'}</span>` : '<span class="tag">Sin configurar</span>'}</div>
-        <small class="muted">${esc(t.keyHelp)}</small>
-        ${t.serverEditable ? `<input class="srv" type="text" placeholder="URL del servidor (rtmp://… o rtmps://…)" value="${esc(t.server)}">` : `<small class="muted">Servidor: <code>${esc(t.server)}</code></small>`}
-        <input class="key" type="password" placeholder="${t.hasKey ? 'Clave guardada ' + esc(t.keyMasked) + ' — escribe otra para cambiarla' : 'Pega aquí tu clave de transmisión'}" autocomplete="off">
-        ${t.hasKey ? `<div class="btnrow"><label class="switch"><input type="checkbox" class="en" ${t.enabled ? 'checked' : ''}><span></span> Emitir aquí</label><button class="btn ghost small rm">Quitar clave</button></div>` : ''}
-      </div>`).join('')}`;
-  body.innerHTML = `
-    <div class="callout">Pega aquí las <b>claves de transmisión</b> de cada plataforma. Se guardan solo en tu PC (archivo destinos.json, junto al programa) y se colocan automáticamente en OBS.
-    ${r.obsRunning ? '<br><b>⚠ OBS está abierto:</b> al guardar, lo cerraré un momento y lo volveré a abrir.' : ''}</div>
-    ${group('h', '🖥️ Horizontal (16:9)', 'La primera con clave es la salida principal de OBS; el resto se emiten a la vez con Multistream usando el mismo codificador.')}
-    ${group('v', '📱 Vertical (9:16)', 'Usa la escena vertical. Para TikTok necesitas acceso a LIVE con clave de transmisión.')}
-    <div class="btnrow sticky"><button class="btn primary" id="saveTargets">💾 Guardar y aplicar en OBS</button></div>
-    <p class="muted small">Nunca enseñes esta pestaña en directo: las claves permiten emitir en tu canal.</p>`;
-  body.querySelectorAll('.rm').forEach((b) => b.onclick = () => { b.closest('.target').dataset.remove = '1'; b.closest('.target').style.opacity = .4; });
-  body.querySelector('#saveTargets').onclick = async () => {
-    const changes = {};
-    body.querySelectorAll('.target').forEach((el) => {
-      const c = {};
-      const key = el.querySelector('.key').value.trim(); if (key) c.key = key;
-      const srv = el.querySelector('.srv'); if (srv) c.server = srv.value.trim();
-      const en = el.querySelector('.en'); if (en) c.enabled = en.checked;
-      if (el.dataset.remove) c.remove = true;
-      if (Object.keys(c).length) changes[el.dataset.id] = c;
-    });
-    const btn = body.querySelector('#saveTargets'); btn.disabled = true; btn.textContent = 'Guardando…';
-    try {
-      let res = await fetch('/api/targets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes) });
-      let j = await res.json();
-      let reopen = false;
-      if (j.error === 'OBS_ABIERTO') {
-        if (!confirm('Para guardar las claves hay que cerrar OBS un momento. ¿Lo cierro y lo vuelvo a abrir?')) throw new Error('Cancelado');
-        btn.textContent = 'Cerrando OBS…';
-        const c = await api('/api/obs/close'); if (!c?.ok) throw new Error(c?.error || 'No se pudo cerrar OBS');
-        res = await fetch('/api/targets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes) });
-        j = await res.json(); reopen = true;
-      }
-      if (!j.ok) throw new Error(j.error);
-      if (reopen) await api('/api/obs/open');
-      toast('✓ Claves guardadas en OBS');
-      renderTargets(body); renderChecklist();
-    } catch (e) { toast('⚠ ' + e.message); btn.disabled = false; btn.textContent = '💾 Guardar y aplicar en OBS'; }
+  const r = targetsCache = await (await fetch('/api/targets')).json();
+  const card = (t) => `
+    <div class="dest ${t.enabled ? '' : 'off'}" data-id="${t.id}" style="--pc:${PLATFORM_INFO[t.type.replace(/_(v|shorts)$/, '')]?.color || '#667'}">
+      ${destLogo(t.type)}
+      <div class="dest-main"><b>${esc(t.name)}</b> ${t.main ? '<span class="tag ok">principal</span>' : ''}
+        <small>${t.hasKey ? `Clave ${esc(t.keyMasked)}` : '⚠ Falta la clave'}${t.serverEditable ? ` · ${t.server ? esc(t.server.replace(/^rtmps?:\/\//, '').slice(0, 28)) + '…' : '⚠ falta el servidor'}` : ''}</small></div>
+      <label class="switch" title="Emitir aquí"><input type="checkbox" ${t.enabled ? 'checked' : ''} ${t.hasKey ? '' : 'disabled'}><span></span></label>
+    </div>`;
+  const group = (canvas, title, desc) => {
+    const list = r.targets.filter((t) => t.canvas === canvas);
+    return `<h4>${title}</h4><p class="muted small">${desc}</p>${list.map(card).join('') || '<p class="muted small empty-acc">Ninguno todavía</p>'}`;
   };
+  body.innerHTML = `
+    <div class="btnrow" style="justify-content:space-between;margin:12px 0"><span class="muted small">Tus claves se guardan solo en tu PC y se ponen en OBS automáticamente.</span><button class="btn primary" id="addDest">+ Añadir destino</button></div>
+    ${group('v', '📱 Vertical (9:16)', 'TikTok, YouTube vertical, Instagram… Puedes añadir varias cuentas de la misma red (por ejemplo, dos TikTok).')}
+    ${group('h', '🖥️ Horizontal (16:9)', 'El primero es la salida principal; los demás salen a la vez usando el mismo codificador.')}
+    <p class="muted small" style="margin-top:16px">🔒 Nunca enseñes esta pestaña en directo: las claves permiten emitir en tu canal.</p>`;
+  body.querySelector('#addDest').onclick = () => openAddDest(body);
+  body.querySelectorAll('.dest').forEach((el) => {
+    el.querySelector('.dest-main').onclick = () => openEditDest(el.dataset.id, body);
+    el.querySelector('input').onchange = async (e) => { if (!(await applyTargetOps([{ op: 'update', id: el.dataset.id, enabled: e.target.checked }]))) e.target.checked = !e.target.checked; renderTargets(body); };
+  });
+}
+function destForm(t, isNew) {
+  return `<form class="mform">
+    <div class="mhead">${destLogo(t.type)}<b>${esc(isNew ? t.name : t.name)}</b><span class="tag">${t.canvas === 'v' ? 'vertical' : 'horizontal'}</span></div>
+    <small class="muted">📍 ${esc(t.keyHelp)}</small>
+    <label>Nombre<input name="name" value="${esc(t.name)}" autocomplete="off"></label>
+    ${t.serverEditable ? `<label>URL del servidor<input name="server" value="${esc(t.server || '')}" placeholder="rtmp://… o rtmps://…" autocomplete="off" spellcheck="false"></label>` : `<small class="muted">Servidor: <code>${esc(t.server)}</code></small>`}
+    <label>Clave de transmisión<input name="key" type="password" placeholder="${!isNew && t.hasKey ? 'Guardada ' + esc(t.keyMasked) + ' — escribe otra para cambiarla' : 'Pégala aquí'}" autocomplete="off"></label>
+    <div class="btnrow">${isNew ? '<button type="button" class="btn ghost" data-back>← Otra red</button>' : '<button type="button" class="btn ghost danger-text" data-del>🗑 Quitar</button>'}<button class="btn primary">${isNew ? 'Añadir' : 'Guardar'}</button></div>
+  </form>`;
+}
+function openAddDest(body, type) {
+  const tpls = targetsCache?.templates || [];
+  if (!type) {
+    const grid = (canvas) => tileGrid(tpls.filter((t) => t.canvas === canvas).map((t) => ({ value: t.type, name: t.name.replace(/ \((vertical|horizontal)\)/, ''), logo: destLogo(t.type), color: PLATFORM_INFO[t.type.replace(/_(v|shorts)$/, '')]?.color || '#667' })));
+    modal('Añadir destino de emisión', `<p class="muted">¿Dónde quieres emitir?</p><p class="tiles-title">📱 Vertical</p>${grid('v')}<p class="tiles-title">🖥️ Horizontal</p>${grid('h')}`,
+      (b) => b.querySelectorAll('.tile').forEach((t) => t.onclick = () => openAddDest(body, t.dataset.v)));
+    return;
+  }
+  const t = tpls.find((x) => x.type === type);
+  modal(`Añadir ${t.name}`, destForm(t, true), (b) => {
+    b.querySelector('[data-back]').onclick = () => openAddDest(body);
+    b.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault(); const f = new FormData(e.target);
+      if (!String(f.get('key')).trim()) return toast('Pega la clave de transmisión');
+      if (await applyTargetOps([{ op: 'add', type, name: f.get('name'), server: f.get('server') || '', key: f.get('key') }])) { closeModal(); if (body) renderTargets(body); }
+    };
+  });
+}
+function openEditDest(id, body) {
+  const t = targetsCache.targets.find((x) => x.id === id); if (!t) return;
+  modal(t.name, destForm(t, false), (b) => {
+    b.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault(); const f = new FormData(e.target);
+      const op = { op: 'update', id, name: f.get('name') };
+      if (f.get('server') != null) op.server = f.get('server');
+      if (String(f.get('key')).trim()) op.key = f.get('key');
+      if (await applyTargetOps([op])) { closeModal(); if (body) renderTargets(body); }
+    };
+    b.querySelector('[data-del]').onclick = async () => {
+      if (!confirm(`¿Quitar el destino "${t.name}" y su clave?`)) return;
+      if (await applyTargetOps([{ op: 'remove', id }])) { closeModal(); if (body) renderTargets(body); }
+    };
+  });
 }
 
 // Prepara un logo: opcionalmente quita el fondo negro (lo blanco queda opaco), recorta los bordes vacíos y limita el tamaño

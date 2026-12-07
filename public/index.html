@@ -50,8 +50,13 @@
     </div>
 
     <section>
-      <h3>Chats</h3>
+      <div class="sec-head"><h3>Mis cuentas <small>chat</small></h3><button id="addAccount" class="btn small primary">+ Añadir</button></div>
       <div id="platforms"></div>
+    </section>
+
+    <section>
+      <div class="sec-head"><h3>Emitir en <small>destinos</small></h3><button id="addDestSide" class="btn small primary">+ Añadir</button></div>
+      <div id="destSide"></div>
     </section>
 
     <section id="phoneBox">
@@ -63,16 +68,17 @@
     </section>
 
     <section id="scenesBox">
-      <h3>Escenas <small>horizontal</small></h3>
-      <div class="scenes" id="scenesH"><p class="muted">Abre OBS para ver tus escenas</p></div>
-      <h3>Escenas <small>vertical</small></h3>
-      <div class="scenes" id="scenesV"></div>
+      <h3>Escenas <small>vertical · TikTok</small></h3>
+      <div class="scenes" id="scenesV"><p class="muted">Abre OBS para ver tus escenas</p></div>
+      <details class="fold">
+        <summary>Escenas horizontales <small>YouTube, Twitch…</small></summary>
+        <div class="scenes" id="scenesH"></div>
+      </details>
       <div class="outs" id="outputs"></div>
     </section>
 
     <div class="side-actions">
       <button id="testBtn" class="btn ghost">🧪 Mensajes de prueba</button>
-      <button id="setupBtn" class="btn ghost">🔑 Claves de emisión</button>
     </div>
   </aside>
 

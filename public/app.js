@@ -58,67 +58,101 @@ function applySettings() {
   $('#btnTts').title = on ? 'Voz del chat: ACTIVADA (clic para apagar)' : 'Voz del chat: apagada (clic para encender)';
 }
 
-// ---------- chats (barra lateral) ----------
-// plataformas visibles en la columna izquierda (las que elegiste + las que tengan canal puesto)
-const shownPlatforms = () => {
-  const s = state.settings; if (!s) return CHAT_PLATFORMS;
-  const shown = s.ui.platformsShown || CHAT_PLATFORMS;
-  return CHAT_PLATFORMS.filter((p) => shown.includes(p) || s.channels[p]);
+// ---------- ventana emergente (para añadir cuentas y destinos) ----------
+function modal(title, bodyHtml, onReady) {
+  closeModal();
+  const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'modalBg';
+  bg.innerHTML = `<div class="modal" role="dialog" aria-label="${esc(title)}"><header><h3>${esc(title)}</h3><button class="btn icon small" data-close>✕</button></header><div class="modal-body">${bodyHtml}</div></div>`;
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) closeModal(); });
+  document.body.appendChild(bg);
+  onReady?.(bg.querySelector('.modal-body'));
+  bg.querySelector('input:not([type=checkbox]), select')?.focus();
+}
+function closeModal() { $('#modalBg')?.remove(); }
+// rejilla de redes para elegir
+const tileGrid = (items) => `<div class="tiles">${items.map((t) => `<button class="tile" data-v="${esc(t.value)}" style="--pc:${t.color}">${t.logo}<b>${esc(t.name)}</b>${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</button>`).join('')}</div>`;
+
+// ---------- mis cuentas de chat (barra lateral) ----------
+const ACCOUNT_HELP = {
+  twitch: { ph: 'nombre del canal', help: 'El nombre que sale en twitch.tv/<b>tucanal</b>' },
+  youtube: { ph: '@tucanal o enlace del directo', help: 'Se conecta cuando estés en directo' },
+  kick: { ph: 'nombre del canal', help: 'El nombre que sale en kick.com/<b>tucanal</b>' },
+  tiktok: { ph: 'usuario (sin @)', help: 'Se conecta cuando estés en directo. Puedes añadir varias cuentas de TikTok.' },
+  facebook: { ph: 'página o ID del directo', help: 'Necesita un token de tu página: ⚙️ → 🔌 Plataformas' },
+  rumble: { ph: 'enlace "Live Stream API"', help: 'Se crea en rumble.com/account/livestream-api' },
 };
+// redes que tienen alguna cuenta (para los filtros de arriba)
+const shownPlatforms = () => [...new Set((state.settings?.accounts || []).map((a) => a.platform))];
 let builtFor = '';
-function buildPlatforms() {
-  const list = shownPlatforms();
-  builtFor = list.join(',');
-  $('#platforms').innerHTML = list.map((p) => [p, PLATFORM_INFO[p]]).map(([p, info]) => `
-    <div class="pcard" data-p="${p}" style="--pc:${info.color}">
-      <div class="phead">${platformLogo(p, 'badge')}<b>${info.name}</b>${p === 'facebook' ? '<a href="#" class="ptoken" title="Facebook necesita un token">🔑</a>' : ''}<span class="pviewers"></span><span class="pdot"></span></div>
-      <form class="prow"><input name="v" placeholder="${PLACEHOLDERS[p]}" autocomplete="off" spellcheck="false"><button type="button" class="pclear" title="Olvidar este canal">✕</button><button type="submit" class="pbtn">Conectar</button></form>
-      <div class="pdetail"></div>
-    </div>`).join('');
-  document.querySelector('.ptoken')?.addEventListener('click', (e) => { e.preventDefault(); openDrawer('plataformas'); });
-  document.querySelectorAll('.pcard').forEach((card) => {
-    const p = card.dataset.p;
-    const input = card.querySelector('input');
-    input.addEventListener('input', renderPlatforms);
-    // se guarda solo al salir de la casilla (así borrar un canal no depende de pulsar el botón)
-    const saveChannel = async (value) => {
-      if (value === (state.settings.channels[p] || '')) return;
-      state.settings.channels[p] = value;
-      await api('/api/settings', { [`channels.${p}`]: value });
-      toast(value ? `Guardado: ${PLATFORM_INFO[p].name} → ${value}` : `${PLATFORM_INFO[p].name} olvidado`);
-      renderPlatforms(); renderChecklist();
-    };
-    input.addEventListener('change', () => saveChannel(input.value.trim()));
-    card.querySelector('.pclear').addEventListener('click', () => { input.value = ''; saveChannel(''); });
-    card.querySelector('form').addEventListener('submit', async (e) => {
+function openAddAccount(platform) {
+  if (!platform) {
+    modal('Añadir cuenta de chat', `<p class="muted">¿De qué red es la cuenta? Puedes añadir varias de la misma (por ejemplo, dos TikTok).</p>` +
+      tileGrid(CHAT_PLATFORMS.map((p) => ({ value: p, name: PLATFORM_INFO[p].name, color: PLATFORM_INFO[p].color, logo: platformLogo(p, 'badge') }))),
+      (b) => b.querySelectorAll('.tile').forEach((t) => t.onclick = () => openAddAccount(t.dataset.v)));
+    return;
+  }
+  const h = ACCOUNT_HELP[platform];
+  modal(`Añadir ${PLATFORM_INFO[platform].name}`, `
+    <form class="mform">
+      <div class="mhead">${platformLogo(platform, 'badge')}<b>${PLATFORM_INFO[platform].name}</b></div>
+      <label>Canal o usuario<input name="channel" placeholder="${esc(h.ph)}" autocomplete="off" spellcheck="false" required></label>
+      <small class="muted">${h.help}</small>
+      <label>Nombre para reconocerla <span class="muted">(opcional)</span><input name="label" placeholder="ej: Principal, Cuenta 2…" autocomplete="off"></label>
+      <div class="btnrow"><button type="button" class="btn ghost" data-back>← Otra red</button><button class="btn primary">Añadir y conectar</button></div>
+    </form>`, (b) => {
+    b.querySelector('[data-back]').onclick = () => openAddAccount();
+    b.querySelector('form').onsubmit = async (e) => {
       e.preventDefault();
-      const value = input.value.trim();
-      const st = state.status[p]?.state;
-      if ((st === 'on' || st === 'connecting' || st === 'error') && value === state.settings.channels[p]) await api(`/api/disconnect/${p}`);
-      else if (value !== state.settings.channels[p]) { state.settings.channels[p] = value; await api('/api/settings', { [`channels.${p}`]: value }); renderChecklist(); }
-      else await api(`/api/connect/${p}`);
-    });
+      const f = new FormData(e.target);
+      const r = await api('/api/accounts/add', { platform, channel: String(f.get('channel')).replace(/^@/, ''), label: f.get('label') });
+      if (r?.ok) { closeModal(); toast(`✓ ${PLATFORM_INFO[platform].name} añadido`); renderChecklist(); }
+    };
   });
 }
+function accountMenu(id) {
+  const a = state.settings.accounts.find((x) => x.id === id); if (!a) return;
+  modal(`${PLATFORM_INFO[a.platform].name} · ${a.label || a.channel}`, `
+    <form class="mform">
+      <label>Canal o usuario<input name="channel" value="${esc(a.channel)}" autocomplete="off" spellcheck="false"></label>
+      <label>Nombre para reconocerla<input name="label" value="${esc(a.label || '')}" autocomplete="off"></label>
+      <div class="btnrow"><button type="button" class="btn ghost danger-text" data-del>🗑 Quitar cuenta</button><button class="btn primary">Guardar</button></div>
+    </form>`, (b) => {
+    b.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault(); const f = new FormData(e.target);
+      const r = await api('/api/accounts/update', { id, channel: String(f.get('channel')).replace(/^@/, ''), label: f.get('label') });
+      if (r?.ok) { closeModal(); toast('✓ Guardado'); }
+    };
+    b.querySelector('[data-del]').onclick = async () => {
+      if (!confirm(`¿Quitar ${PLATFORM_INFO[a.platform].name} "${a.label || a.channel}"?`)) return;
+      const r = await api('/api/accounts/remove', { id }); if (r?.ok) { closeModal(); toast('Cuenta quitada'); renderChecklist(); }
+    };
+  });
+}
+$('#addAccount').onclick = () => openAddAccount();
 function renderPlatforms() {
   if (!state.settings) return;
-  if (shownPlatforms().join(',') !== builtFor) { buildPlatforms(); buildFilters(); applyPrefs(); }
+  if (shownPlatforms().join(',') !== builtFor) { builtFor = shownPlatforms().join(','); buildFilters(); applyPrefs(); }
+  const accs = state.settings.accounts || [];
+  const vb = state.stats?.viewersByAccount || {};
+  const box = $('#platforms');
+  if (!accs.length) box.innerHTML = '<p class="muted small empty-acc">Aún no hay cuentas. Pulsa <b>+ Añadir</b> para leer el chat de una red.</p>';
+  else box.innerHTML = accs.map((a) => {
+    const st = state.status[a.id] || { state: a.enabled ? 'connecting' : 'off' };
+    const label = a.label ? `${esc(a.label)} <span class="muted">@${esc(a.channel)}</span>` : `@${esc(a.channel)}`;
+    const detail = !a.enabled ? 'Pausada' : st.state === 'on' ? (vb[a.id] != null ? `👁 ${vb[a.id].toLocaleString('es')} viendo` : 'Conectada') : `${STATE_TEXT[st.state]}${st.detail ? ' · ' + st.detail : ''}`;
+    return `<div class="acc" data-id="${a.id}" data-state="${a.enabled ? st.state : 'off'}" style="--pc:${PLATFORM_INFO[a.platform].color}">
+      ${platformLogo(a.platform, 'badge')}
+      <div class="acc-main" title="Editar"><div class="acc-name">${label}</div><div class="acc-detail">${esc(detail)}</div></div>
+      <span class="pdot"></span>
+      <label class="switch" title="${a.enabled ? 'Pausar' : 'Activar'}"><input type="checkbox" ${a.enabled ? 'checked' : ''}><span></span></label>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('.acc').forEach((el) => {
+    el.querySelector('.acc-main').onclick = () => accountMenu(el.dataset.id);
+    el.querySelector('input').onchange = (e) => api('/api/accounts/update', { id: el.dataset.id, enabled: e.target.checked });
+  });
   let viewers = 0, any = false;
-  for (const p of CHAT_PLATFORMS) {
-    const card = document.querySelector(`.pcard[data-p="${p}"]`);
-    if (!card) continue;
-    const st = state.status[p] || { state: 'off' };
-    const input = card.querySelector('input');
-    if (document.activeElement !== input) input.value = state.settings.channels[p] || '';
-    card.dataset.state = st.state;
-    card.querySelector('.pdetail').textContent = st.state === 'off' && !st.detail ? '' : `${STATE_TEXT[st.state]}${st.detail ? ' · ' + st.detail : ''}`;
-    const same = input.value.trim() === (state.settings.channels[p] || '');
-    card.querySelector('.pbtn').textContent = st.state !== 'off' && same ? 'Desconectar' : 'Conectar';
-    card.querySelector('.pclear').hidden = !input.value && !state.settings.channels[p];
-    const v = state.stats?.platforms?.[p]?.viewers;
-    card.querySelector('.pviewers').textContent = v != null ? `👁 ${v.toLocaleString('es')}` : '';
-    if (v != null && st.state === 'on') { viewers += v; any = true; }
-  }
+  for (const a of accs) if (vb[a.id] != null) { viewers += vb[a.id]; any = true; }
   $('#totalViewers').textContent = any ? viewers.toLocaleString('es') : '–';
   if (state.stats) { $('#perMinute').textContent = state.stats.perMinute; $('#uniqueUsers').textContent = state.stats.uniqueUsers; }
 }
@@ -210,7 +244,7 @@ function msgEl(m) {
     <span class="mplat">${platformLogo(m.platform, state.settings?.ui.logoStyle || 'badge')}</span>
     ${m.avatar ? `<img class="avatar" src="${esc(m.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="avatar ph">${esc((m.user || '?')[0].toUpperCase())}</span>`}
     <div class="mbody">
-      <div class="mmeta"><b class="user" style="color:${readableColor(m.color, info.color)}">${esc(m.user)}</b>${badges}${m.first ? '<span class="tag new">nuevo</span>' : ''}${m.bot ? '<span class="tag">bot</span>' : ''}${m.spam ? `<span class="tag spam" title="${esc(m.spam.join(', '))}">spam: ${esc(m.spam[0])}</span>` : ''}${m.value ? `<span class="tag money">≈ ${money(m.value, cur)}</span>` : ''}<time>${time(m.time)}</time></div>
+      <div class="mmeta"><b class="user" style="color:${readableColor(m.color, info.color)}">${esc(m.user)}</b>${badges}${m.accountName && (state.settings?.accounts || []).filter((a) => a.platform === m.platform).length > 1 ? `<span class="tag acc-tag" title="Cuenta donde se escribió">en ${esc(m.accountName)}</span>` : ''}${m.first ? '<span class="tag new">nuevo</span>' : ''}${m.bot ? '<span class="tag">bot</span>' : ''}${m.spam ? `<span class="tag spam" title="${esc(m.spam.join(', '))}">spam: ${esc(m.spam[0])}</span>` : ''}${m.value ? `<span class="tag money">≈ ${money(m.value, cur)}</span>` : ''}<time>${time(m.time)}</time></div>
       <div class="mtext">${m.giftImage ? `<img class="gift" src="${esc(m.giftImage)}" alt="" referrerpolicy="no-referrer">` : ''}${linkify(m.text)}${m.donationMessage ? `<div class="dmsg">“${esc(m.donationMessage)}”</div>` : ''}</div>
     </div>
     <div class="mact"><button data-act="hl" title="Destacar en el directo">📌</button><button data-act="say" title="Leer en voz alta">🔊</button><button data-act="copy" title="Copiar">📋</button></div>`;
@@ -337,8 +371,8 @@ async function renderChecklist() {
   if (DOCK || !state.settings) return;
   const t = await (await fetch('/api/targets')).json().catch(() => null);
   const steps = [
-    [CHAT_PLATFORMS.some((p) => state.settings.channels[p]), 'Escribe tu canal en los chats de la izquierda', null],
-    [t?.targets.some((x) => x.hasKey), 'Pon tus claves de emisión', () => openDrawer('emision')],
+    [(state.settings.accounts || []).length > 0, 'Añade tu cuenta (+ Añadir, a la izquierda)', () => openAddAccount()],
+    [t?.targets.some((x) => x.hasKey), 'Añade dónde emitir (clave de TikTok…)', async () => { if (!targetsCache) await renderDestSide(); openAddDest(null); }],
     [state.obs.connected, 'Abre OBS', () => api('/api/obs/open')],
   ];
   const done = steps.filter((s) => s[0]).length;
@@ -359,7 +393,18 @@ $('#bigger').onclick = () => saveSetting('ui.fontSize', Math.min(30, state.setti
 $('#smaller').onclick = () => saveSetting('ui.fontSize', Math.max(11, state.settings.ui.fontSize - 1));
 $('#clearBtn').onclick = () => api('/api/clear');
 $('#testBtn').onclick = () => api('/api/test');
-$('#setupBtn').onclick = () => openDrawer('emision');
+// destinos de emisión en la columna izquierda
+async function renderDestSide() {
+  try {
+    const r = targetsCache = await (await fetch('/api/targets')).json();
+    const box = $('#destSide');
+    if (!r.targets.length) { box.innerHTML = '<p class="muted small empty-acc">Aún no hay destinos. Pulsa <b>+ Añadir</b> y pega la clave de TikTok (u otra red).</p>'; return; }
+    box.innerHTML = r.targets.map((t) => `<button class="destchip ${t.enabled ? '' : 'off'}" data-id="${t.id}" title="${t.enabled ? 'Activo' : 'Pausado'} · clic para editar">${destLogo(t.type)}<span>${esc(t.name)}</span><small>${t.canvas === 'v' ? 'vertical' : 'horizontal'}</small>${t.hasKey ? '' : '<b class="warn">⚠</b>'}</button>`).join('');
+    box.querySelectorAll('.destchip').forEach((b) => b.onclick = () => openEditDest(b.dataset.id, null));
+  } catch {}
+}
+$('#addDestSide').onclick = async () => { if (!targetsCache) await renderDestSide(); openAddDest(null); };
+renderDestSide();
 document.querySelectorAll('[data-open]').forEach((el) => el.onclick = () => openDrawer(el.dataset.open));
 $('#hlClear').onclick = () => api('/api/highlight', { id: null });
 $('#btnTts').onclick = () => { Sounds.unlock(); saveSetting('tts.enabled', !state.settings.tts.enabled); toast(state.settings.tts.enabled ? 'Voz del chat activada' : 'Voz del chat apagada'); };
@@ -369,7 +414,7 @@ $('#closeDrawer').onclick = closeDrawer;
 $('#drawerBg').onclick = closeDrawer;
 $('#advToggle').onchange = (e) => toggleAdvanced(e.target.checked);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeDrawer();
+  if (e.key === 'Escape') { if ($('#modalBg')) closeModal(); else closeDrawer(); }
   if (!e.ctrlKey) return;
   const k = e.key.toLowerCase();
   if (k === 'f') { e.preventDefault(); $('#search').focus(); }
@@ -379,7 +424,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------- tiempo real ----------
-buildPlatforms(); buildFilters(); applyPrefs();
+buildFilters(); applyPrefs();
 connectSocket((d) => {
   switch (d.kind) {
     case 'init':

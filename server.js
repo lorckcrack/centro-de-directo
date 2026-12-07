@@ -44,16 +44,33 @@ const broadcast = (obj) => { const d = JSON.stringify(obj); for (const c of wss.
 
 // ---------- estado ----------
 const history = [];
-const status = Object.fromEntries([...PLATFORMS, 'streamlabs', 'streamelements'].map((p) => [p, { state: 'off', detail: '' }]));
+// estado de cada cuenta (por id) y de los servicios de donaciones
+const status = { streamlabs: { state: 'off', detail: '' }, streamelements: { state: 'off', detail: '' } };
+const viewersByAccount = {};
 const stats = {
   platforms: Object.fromEntries(ALL.map((p) => [p, { messages: 0, viewers: null }])),
   users: new Map(), times: [], events: 0, spam: 0, since: Date.now(),
 };
+// migración: antes había una sola cuenta por red en settings.channels[plataforma]
+if (!Array.isArray(settings.accounts)) settings.accounts = [];
+for (const p of PLATFORMS) {
+  if (settings.channels[p]) {
+    if (!settings.accounts.some((a) => a.platform === p && a.channel === settings.channels[p]))
+      settings.accounts.push({ id: `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, platform: p, channel: settings.channels[p], enabled: true });
+    settings.channels[p] = '';
+  }
+}
+save();
 const statsPublic = () => {
   const now = Date.now();
   stats.times = stats.times.filter((t) => now - t < 60000);
+  for (const p of ALL) {
+    const accs = settings.accounts.filter((a) => a.platform === p && viewersByAccount[a.id] != null);
+    stats.platforms[p].viewers = accs.length ? accs.reduce((s, a) => s + viewersByAccount[a.id], 0) : null;
+  }
   return {
     platforms: stats.platforms, perMinute: stats.times.length, uniqueUsers: stats.users.size, events: stats.events, spam: stats.spam,
+    viewersByAccount,
     since: stats.since,
     top: [...stats.users.entries()].sort((a, b) => b[1].count - a[1].count).slice(0, 10).map(([user, v]) => ({ user, ...v })),
   };
@@ -114,54 +131,70 @@ function emit(msg) {
   logLine(m);
   tts.handleMessage(m);
 }
-function setStatus(platform, state, detail = '') {
-  status[platform] = { state, detail };
-  if (state === 'on' || state === 'off') retry[platform] = 0;
+function setStatus(id, state, detail = '') {
+  status[id] = { state, detail };
+  if (state === 'on' || state === 'off') retry[id] = 0;
   if (state === 'error') {
     // espera creciente (10 s, 20 s, 40 s… máx. 60 s); si la plataforma nos limitó o bloqueó, 3 minutos
     const limited = /bloque|limit/i.test(detail);
-    nextTry[platform] = Date.now() + (limited ? 180000 : Math.min(10000 * 2 ** (retry[platform] || 0), 60000));
+    nextTry[id] = Date.now() + (limited ? 180000 : Math.min(10000 * 2 ** (retry[id] || 0), 60000));
   }
+  if (state !== 'on') delete viewersByAccount[id];
   broadcast({ kind: 'status', status });
-  console.log(`[${platform}] ${state}${detail ? ' - ' + detail : ''}`);
+  console.log(`[${id}] ${state}${detail ? ' - ' + detail : ''}`);
 }
-function setViewers(platform, n) { if (stats.platforms[platform]) stats.platforms[platform].viewers = n; }
+function setViewers(id, n) { if (n == null) delete viewersByAccount[id]; else viewersByAccount[id] = n; }
 setInterval(() => broadcast({ kind: 'stats', stats: statsPublic() }), 3000);
 
 const tts = createTTS({ getSettings: () => settings, broadcast });
 const obsDir = settings.obsPath || path.join(ROOT, 'OBS');
 const obs = createOBS({ root: ROOT, obsDir, dataDir: __dirname, broadcast });
 const interactive = createInteractive({ getSettings: () => settings, broadcast });
-const connectors = createConnectors({
-  emit, setStatus, setViewers,
-  getKickKey: () => settings.channels.kickKey,
-  getTikTokKey: () => settings.channels.tiktokSignKey,
-  getFacebookToken: () => settings.channels.facebookToken,
-  onLikes: (_p, total) => interactive.setLikes(total),
-});
 const external = createExternalDonations({ emit, setStatus });
 const profiles = createProfiles({ dir: path.join(__dirname, 'perfiles'), settings, save, targetsFile: path.join(__dirname, 'destinos.json') });
 
-async function connect(p) {
-  const [on, off] = connectors[p];
-  await off();
-  stats.platforms[p].viewers = null;
-  if (!settings.channels[p]) return setStatus(p, 'off');
-  setStatus(p, 'connecting', settings.channels[p]);
-  try { await on(settings.channels[p]); }
-  catch (e) { await off(); setStatus(p, 'error', friendlyError(p, e)); }
+// ---------- cuentas de chat (puede haber varias de la misma red, p. ej. dos TikTok) ----------
+const conns = new Map(); // id -> [on, off]
+const accountById = (id) => settings.accounts.find((a) => a.id === id);
+function connectorFor(acc) {
+  // cada cuenta crea sus propios conectores, así no se mezclan entre sí
+  return createConnectors({
+    emit: (m) => emit({ ...m, account: acc.id, accountName: acc.label || acc.channel }),
+    setStatus: (_p, st, d) => setStatus(acc.id, st, d),
+    setViewers: (_p, n) => setViewers(acc.id, n),
+    getKickKey: () => settings.channels.kickKey,
+    getTikTokKey: () => settings.channels.tiktokSignKey,
+    getFacebookToken: () => settings.channels.facebookToken,
+    onLikes: (_p, total) => interactive.setLikes(total, acc.id),
+  })[acc.platform];
 }
+async function disconnect(id) {
+  const c = conns.get(id); conns.delete(id);
+  if (c) { try { await c[1](); } catch {} }
+}
+async function connect(id) {
+  await disconnect(id);
+  const acc = accountById(id);
+  if (!acc || !acc.enabled || !acc.channel) return setStatus(id, 'off');
+  const pair = connectorFor(acc);
+  if (!pair) return setStatus(id, 'error', 'Plataforma no soportada');
+  conns.set(id, pair);
+  setStatus(id, 'connecting', acc.channel);
+  try { await pair[0](acc.channel); }
+  catch (e) { if (conns.get(id) === pair) { await disconnect(id); setStatus(id, 'error', friendlyError(acc.platform, e)); } }
+}
+const reconnectPlatform = (p) => settings.accounts.filter((a) => a.platform === p).forEach((a) => connect(a.id));
 // reintento automático con espera creciente (10 s, 20 s, 40 s… máx. 60 s)
 const retry = {};
 const nextTry = {};
 setInterval(() => {
   const now = Date.now();
-  for (const p of PLATFORMS) {
-    if (!settings.channels[p] || status[p].state !== 'error') continue;
-    if (!(now >= (nextTry[p] ?? 0))) continue;
-    retry[p] = Math.min((retry[p] || 0) + 1, 6);
-    nextTry[p] = Infinity; // se recalcula cuando vuelva a fallar
-    connect(p);
+  for (const a of settings.accounts) {
+    if (!a.enabled || status[a.id]?.state !== 'error') continue;
+    if (!(now >= (nextTry[a.id] ?? 0))) continue;
+    retry[a.id] = Math.min((retry[a.id] || 0) + 1, 6);
+    nextTry[a.id] = Infinity; // se recalcula cuando vuelva a fallar
+    connect(a.id);
   }
 }, 2000);
 
@@ -185,15 +218,16 @@ const wrap = (fn) => async (req, res) => { try { await fn(req, res); } catch (e)
 app.get('/api/settings', (_q, r) => r.json(settings));
 app.post('/api/settings', wrap(async (req, res) => {
   const before = { ...settings.channels, sl: settings.donations.streamlabsToken, se: settings.donations.streamelementsToken };
-  applyPatch(settings, req.body || {});
+  const body = { ...(req.body || {}) };
+  delete body.accounts; // las cuentas se cambian con /api/accounts/*
+  applyPatch(settings, body);
   save();
   profiles.saveCurrent();
   broadcast({ kind: 'settings', settings });
   ok(res);
-  for (const p of PLATFORMS) if (before[p] !== settings.channels[p]) connect(p);
-  if (before.kickKey !== settings.channels.kickKey && settings.channels.kick) connect('kick');
-  if (before.tiktokSignKey !== settings.channels.tiktokSignKey && settings.channels.tiktok) connect('tiktok');
-  if (before.facebookToken !== settings.channels.facebookToken && settings.channels.facebook) connect('facebook');
+  if (before.kickKey !== settings.channels.kickKey) reconnectPlatform('kick');
+  if (before.tiktokSignKey !== settings.channels.tiktokSignKey) reconnectPlatform('tiktok');
+  if (before.facebookToken !== settings.channels.facebookToken) reconnectPlatform('facebook');
   if (before.sl !== settings.donations.streamlabsToken) external.streamlabs(settings.donations.streamlabsToken);
   if (before.se !== settings.donations.streamelementsToken) external.streamelements(settings.donations.streamelementsToken);
 }));
@@ -214,11 +248,37 @@ app.post('/api/settings/import', wrap(async (req, res) => {
   if (incoming.donations) { delete incoming.donations.streamlabsToken; delete incoming.donations.streamelementsToken; }
   applyPatch(settings, incoming); save(); broadcast({ kind: 'settings', settings }); ok(res);
 }));
-app.post('/api/connect/:p', wrap(async (req, res) => { if (!PLATFORMS.includes(req.params.p)) throw new Error('?'); retry[req.params.p] = 0; ok(res); connect(req.params.p); }));
-app.post('/api/disconnect/:p', wrap(async (req, res) => {
-  const p = req.params.p; if (!PLATFORMS.includes(p)) throw new Error('?');
-  await connectors[p][1](); setStatus(p, 'off'); ok(res);
+// cuentas
+const accountsChanged = () => { save(); profiles.saveCurrent(); broadcast({ kind: 'settings', settings }); };
+app.post('/api/accounts/add', wrap(async (req, res) => {
+  const platform = String(req.body?.platform || '');
+  const channel = String(req.body?.channel || '').trim();
+  if (!PLATFORMS.includes(platform)) throw new Error('Elige una red');
+  if (!channel) throw new Error('Escribe el nombre del canal');
+  if (settings.accounts.some((a) => a.platform === platform && a.channel.toLowerCase() === channel.toLowerCase())) throw new Error('Esa cuenta ya está añadida');
+  const acc = { id: `${platform}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, platform, channel, label: String(req.body?.label || '').trim(), enabled: true };
+  settings.accounts.push(acc);
+  accountsChanged(); ok(res, { id: acc.id });
+  connect(acc.id);
 }));
+app.post('/api/accounts/update', wrap(async (req, res) => {
+  const acc = accountById(req.body?.id); if (!acc) throw new Error('No existe esa cuenta');
+  const was = { ...acc };
+  if (typeof req.body.channel === 'string' && req.body.channel.trim()) acc.channel = req.body.channel.trim();
+  if (typeof req.body.label === 'string') acc.label = req.body.label.trim();
+  if (typeof req.body.enabled === 'boolean') acc.enabled = req.body.enabled;
+  accountsChanged(); ok(res);
+  if (was.channel !== acc.channel || was.enabled !== acc.enabled) connect(acc.id);
+}));
+app.post('/api/accounts/remove', wrap(async (req, res) => {
+  const id = req.body?.id; const i = settings.accounts.findIndex((a) => a.id === id);
+  if (i < 0) throw new Error('No existe esa cuenta');
+  await disconnect(id);
+  settings.accounts.splice(i, 1); delete status[id]; delete viewersByAccount[id];
+  accountsChanged(); broadcast({ kind: 'status', status }); ok(res);
+}));
+app.post('/api/connect/:id', wrap(async (req, res) => { if (!accountById(req.params.id)) throw new Error('No existe esa cuenta'); retry[req.params.id] = 0; ok(res); connect(req.params.id); }));
+app.post('/api/disconnect/:id', wrap(async (req, res) => { await disconnect(req.params.id); setStatus(req.params.id, 'off'); ok(res); }));
 app.post('/api/test', (_q, res) => {
   const s = [
     ['twitch', 'GamerPro', '¡Buenas! ¿Qué juego es este?', '#9146FF'],
@@ -296,11 +356,13 @@ app.post('/api/profiles/rename', wrap(async (req, res) => { profiles.rename(req.
 app.post('/api/profiles/delete', wrap(async (req, res) => { profiles.remove(req.body?.name); ok(res); }));
 app.post('/api/profiles/switch', wrap(async (req, res) => {
   if (obs.state.streaming || obs.state.verticalStreaming) throw new Error('Termina el directo antes de cambiar de perfil');
-  const before = { ...settings.channels };
+  // se desconectan las cuentas del perfil anterior y se conectan las del nuevo
+  for (const id of [...conns.keys()]) { await disconnect(id); delete status[id]; }
   const targetsChanged = profiles.load(req.body?.name);
   copyActiveImages();
   broadcast({ kind: 'settings', settings });
-  for (const p of PLATFORMS) if (before[p] !== settings.channels[p]) connect(p);
+  broadcast({ kind: 'status', status });
+  for (const a of settings.accounts) connect(a.id);
   // las claves de emisión del perfil se escriben en OBS (hay que cerrarlo un momento si está abierto)
   if (targetsChanged) {
     const wasRunning = await obs.isRunning();
@@ -351,9 +413,9 @@ app.post('/api/obs/:action', wrap(async (req, res) => {
   await a(req.body?.name);
   ok(res);
 }));
-app.get('/api/targets', wrap(async (_q, res) => res.json({ targets: obs.publicTargets(), obsRunning: await obs.isRunning(), obsFound: obs.found })));
+app.get('/api/targets', wrap(async (_q, res) => res.json({ targets: obs.publicTargets(), templates: obs.templates(), obsRunning: await obs.isRunning(), obsFound: obs.found })));
 app.post('/api/targets', wrap(async (req, res) => {
-  try { await obs.saveTargets(req.body || {}); profiles.saveCurrent(); }
+  try { await obs.saveTargets(req.body?.ops || []); profiles.saveCurrent(); }
   catch (e) { if (e.message === 'OBS_ABIERTO') return res.status(409).json({ ok: false, error: 'OBS_ABIERTO' }); throw e; }
   ok(res, { targets: obs.publicTargets() });
 }));
@@ -364,7 +426,7 @@ server.on('error', (e) => {
 });
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`\n  Centro de Directo listo:\n   Panel   -> http://localhost:${PORT}\n   Overlay -> http://localhost:${PORT}/overlay\n`);
-  if (settings.autoConnect) for (const p of PLATFORMS) if (settings.channels[p]) connect(p);
+  for (const a of settings.accounts) if (settings.autoConnect) connect(a.id); else setStatus(a.id, 'off');
   external.streamlabs(settings.donations.streamlabsToken);
   external.streamelements(settings.donations.streamelementsToken);
 });

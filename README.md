@@ -12,7 +12,7 @@ Si haces directo en varias plataformas a la vez, ya no tienes que tener cinco pe
 
 | | |
 |---|---|
-| 💬 **Chat unificado** | Twitch, YouTube, Kick, TikTok, Facebook y Rumble juntos. Cada mensaje lleva el **logo de su red social**, la foto, las insignias y la hora. |
+| 💬 **Chat unificado** | Twitch, YouTube, Kick, TikTok, Facebook y Rumble juntos, con **varias cuentas por red** (por ejemplo, dos TikTok en el mismo directo). Cada mensaje lleva el **logo de su red social**, la foto, las insignias y la hora. |
 | 🔊 **Voz del chat** | Lee los mensajes en voz alta con más de 300 voces naturales (45 en español). Puedes cambiar la voz, la velocidad, el tono y la **pausa entre comentarios**. |
 | 🧹 **Anti-spam inteligente** | Tiempo mínimo entre mensajes de una misma persona, máximo de mensajes por minuto, mensajes repetidos, MAYÚSCULAS, exceso de emojis, enlaces (solo para mods o webs permitidas) y letras raras 𝓪𝓼í (las convierte a normales o las bloquea). |
 | 💰 **Donaciones** | Cuenta los Super Chats, bits, regalos de TikTok (diamantes), Kicks, Rants de Rumble y las donaciones por PayPal o tarjeta (vía Streamlabs o StreamElements). Muestra el **top de donadores**, una **barra de meta** y avisos especiales para las donaciones grandes. |
