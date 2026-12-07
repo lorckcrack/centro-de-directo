@@ -52,6 +52,15 @@
   @keyframes tin { from { opacity: 0; transform: translateX(-30px); } }
   @keyframes tout { to { opacity: 0; transform: translateX(-30px); } }
   @keyframes grad { to { background-position: 200% 200%; } }
+  /* columna estrecha junto a la cámara y el chat (horizontal, automático) */
+  body.compact { --s: .72; }
+  body.compact #stage { padding: 0; justify-content: flex-start; }
+  body.compact .alert { min-width: 0; width: 100%; max-width: none; padding: 16px 18px; }
+  body.compact .alert.big { padding: 20px 20px; }
+  body.compact #goal { display: block; inset: auto; }
+  body.compact .goaldone { padding: 18px 20px; } body.compact .goaldone .t2 { font-size: 40px; }
+  body.compact #toasts { align-items: stretch; }
+  body.compact .toast { font-size: 17px; border-radius: 14px; }
 </style>
 </head>
 <body>
@@ -60,15 +69,27 @@
 <div id="toasts"></div>
 <div id="goal"></div>
 <script src="common.js"></script>
+<script src="layout.js"></script>
 <script>
   if (new URLSearchParams(location.search).get('v') === '1') document.body.classList.add('v');
   const stage = document.getElementById('stage'), toasts = document.getElementById('toasts'), goalBox = document.getElementById('goal');
   const EMOJI = { follow: '❤️', sub: '⭐', gift: '🎁', superchat: '💰', raid: '🚀', member: '💎', share: '↗️', like: '❤️', first: '👋' };
   const LABEL = { follow: 'Nuevo seguidor', sub: 'Suscripción', gift: 'Regalo', superchat: 'Donación', raid: 'Raid', member: 'Nuevo fan', share: 'Compartido', like: 'Me gusta', first: 'Bienvenida' };
-  let S = null; const queue = []; let busy = false;
+  let S = null, SCENE = ''; const queue = []; let busy = false;
+  // horizontal + posición "auto": cada cosa en la zona libre de la escena activa (sin tapar cámara ni juego)
+  function placeAll() {
+    if (!S || document.body.classList.contains('v')) return;
+    const auto = (S.alerts.position || 'auto') === 'auto';
+    const L = layoutFor(SCENE);
+    document.body.classList.toggle('compact', auto && !L.alerts.center);
+    if (auto && !L.alerts.center) { placeIn(stage, L.alerts); placeIn(goalBox, { ...L.alerts }); }
+    else { for (const el of [stage, goalBox]) Object.assign(el.style, { left: '', right: '', top: '', bottom: '', width: '' }); }
+    if (auto) placeIn(toasts, L.toasts); else Object.assign(toasts.style, { left: '', right: '', top: '', bottom: '', width: '' });
+  }
   const css = (el) => { el.style.setProperty('--c1', S.alerts.color1); el.style.setProperty('--c2', S.alerts.color2); };
 
   function toast(m, a) {
+    placeAll();
     const el = document.createElement('div'); el.className = 'toast'; css(el);
     const secs = S.alerts.miniSeconds || 4;
     el.style.setProperty('--out', (secs - 0.4) + 's');
@@ -81,7 +102,8 @@
     const a = m.alert, big = a.tier === 'big';
     const info = PLATFORM_INFO[m.platform] || PLATFORM_INFO.externo;
     const dur = S.alerts.duration * (big ? 1.6 : 1);
-    stage.className = document.body.classList.contains('v') ? 'v-' + (S.alerts.vPos || 'chat') : S.alerts.position;
+    placeAll();
+    stage.className = document.body.classList.contains('v') ? 'v-' + (S.alerts.vPos || 'chat') : (document.body.classList.contains('compact') ? 'zone' : (S.alerts.position === 'auto' ? 'top' : S.alerts.position));
     stage.innerHTML = `<div class="alert ${big ? 'big' : ''}" style="--out:${dur - 0.5}s">
       ${m.giftImage ? `<img class="img" src="${esc(m.giftImage)}" referrerpolicy="no-referrer">` : `<div class="emoji">${EMOJI[a.type] || '✨'}</div>`}
       <div class="kind">${platformLogo(m.platform)}${LABEL[a.type] || 'Evento'}</div>
@@ -115,7 +137,8 @@
     anim = parts.length ? requestAnimationFrame(tick) : null;
   }
   connectSocket((d) => {
-    if (d.kind === 'init' || d.kind === 'settings') S = d.settings;
+    if (d.kind === 'init' || d.kind === 'settings') { S = d.settings; if (d.obs) SCENE = d.obs.scene || SCENE; placeAll(); }
+    else if (d.kind === 'obs') { if (d.obs.scene !== SCENE) { SCENE = d.obs.scene; placeAll(); } }
     else if (d.kind === 'message' && S && d.msg.alert) {
       const m = d.msg;
       if (m.alert.tier === 'mini') toast(m, m.alert);

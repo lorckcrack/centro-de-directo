@@ -58,6 +58,11 @@
   @keyframes in { from { opacity: 0; transform: translateY(-20px) scale(.95); } }
   #question { animation: none; }
   @keyframes pop { to { transform: scale(1.08); } }
+  /* columnas estrechas (junto a la cámara/chat): todo más compacto */
+  body.compact .goal { padding: 8px 12px; } body.compact .goal .ic { font-size: 24px; } body.compact .goal .left { font-size: 20px; }
+  body.compact .goal .lab, body.compact .goal .rw { font-size: 13px; } body.compact .goal .bar { height: 10px; margin: 5px 0 4px; } body.compact .goal .last { font-size: 12px; }
+  body.compact #poll h3, body.compact #give h3 { font-size: 18px; } body.compact .opt div { font-size: 15px; padding: 6px 10px; }
+  body.compact #question .q { font-size: 20px; } body.compact #question { gap: 10px; padding: 12px 14px; }
 </style>
 </head>
 <body>
@@ -66,8 +71,9 @@
 <div id="give" class="card hidden"></div>
 <div id="question" class="card hidden"></div>
 <script src="common.js"></script>
+<script src="layout.js"></script>
 <script>
-  let S = null, I = null, G = [], rolling = false;
+  let S = null, I = null, G = [], rolling = false, SCENE = '';
   if (new URLSearchParams(location.search).get('v') === '1') document.body.classList.add('v');
   const $ = (id) => document.getElementById(id);
   function bar(label, cur, target, fmt) {
@@ -77,6 +83,13 @@
   function render() {
     if (!S || !I) return;
     document.documentElement.style.setProperty('--c1', S.branding.color1); document.documentElement.style.setProperty('--c2', S.branding.color2);
+    // en horizontal cada cosa va a la zona libre de la escena activa (sin tapar cámara ni juego)
+    if (!document.body.classList.contains('v')) {
+      const L = layoutFor(SCENE);
+      placeIn($('goals'), L.goals); placeIn($('poll'), L.poll); placeIn($('question'), L.question);
+      placeIn($('give'), { ...L.poll, y: (L.poll.y || 0) + (I.poll ? 330 : 0) });
+      document.body.classList.toggle('compact', L.goals.w < 500);
+    }
     const show = S.interactive.showWidgets;
     // metas: se muestra lo que FALTA (empuja más que lo que hay), la recompensa y quién aportó lo último
     const g = $('goals');
@@ -135,8 +148,9 @@
     step();
   }
   connectSocket((d) => {
-    if (d.kind === 'init') { S = d.settings; I = d.interactive; G = d.goals || []; render(); }
+    if (d.kind === 'init') { S = d.settings; I = d.interactive; G = d.goals || []; SCENE = d.obs?.scene || ''; render(); }
     else if (d.kind === 'goals') { G = d.goals; render(); }
+    else if (d.kind === 'obs' && d.obs.scene !== SCENE) { SCENE = d.obs.scene; render(); }
     else if (d.kind === 'settings') { S = d.settings; render(); }
     else if (d.kind === 'interactive') { I = d.data; render(); }
     else if (d.kind === 'giveaway-winner') roll(d.winner);
