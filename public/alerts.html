@@ -13,7 +13,9 @@
   /* ---- alerta normal / grande ---- */
   #stage { position: absolute; left: 0; right: 0; display: flex; justify-content: center; padding: calc(40px * var(--s)); pointer-events: none; }
   #stage.top { top: 0; } #stage.center { top: 50%; transform: translateY(-50%); } #stage.bottom { bottom: 0; }
-  body.v #stage.top { top: 6%; }
+  /* vertical: nunca encima de la cámara (arriba). "chat" = sobre la zona del chat; "juego" = sobre el juego */
+  body.v #stage.v-chat { top: 1290px; transform: none; }
+  body.v #stage.v-juego { top: 700px; transform: none; }
   .alert { position: relative; min-width: calc(520px * var(--s)); max-width: 86vw; padding: calc(22px * var(--s)) calc(34px * var(--s)); border-radius: 26px; text-align: center;
     background: linear-gradient(135deg, var(--c1), var(--c2)); box-shadow: 0 18px 60px #000a, 0 0 0 3px #ffffff30 inset;
     animation: enter .6s cubic-bezier(.2,1.5,.5,1), leave .5s ease-in var(--out) forwards; }
@@ -30,7 +32,7 @@
   .pts { display: inline-block; margin-top: 8px; background: #0005; border-radius: 999px; padding: 3px 14px; font-size: calc(20px * var(--s)); font-weight: 700; }
   /* ---- avisos pequeños (seguidores, compartidos, regalos pequeños, bienvenidas) ---- */
   #toasts { position: absolute; left: calc(24px * var(--s)); bottom: calc(24px * var(--s)); display: flex; flex-direction: column-reverse; gap: 8px; }
-  body.v #toasts { left: 50%; transform: translateX(-50%); bottom: 34%; align-items: center; }
+  body.v #toasts { left: 50%; transform: translateX(-50%); bottom: 36px; align-items: center; }
   .toast { display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 8px; border-radius: 999px; font-size: calc(22px * var(--s)); font-weight: 600;
     background: rgba(12, 10, 20, .82); border: 2px solid var(--c2); box-shadow: 0 6px 24px #0008; animation: tin .35s ease-out, tout .4s ease-in var(--out) forwards; }
   .toast img { width: 1.7em; height: 1.7em; border-radius: 50%; object-fit: cover; }
@@ -79,7 +81,7 @@
     const a = m.alert, big = a.tier === 'big';
     const info = PLATFORM_INFO[m.platform] || PLATFORM_INFO.externo;
     const dur = S.alerts.duration * (big ? 1.6 : 1);
-    stage.className = S.alerts.position;
+    stage.className = document.body.classList.contains('v') ? 'v-' + (S.alerts.vPos || 'chat') : S.alerts.position;
     stage.innerHTML = `<div class="alert ${big ? 'big' : ''}" style="--out:${dur - 0.5}s">
       ${m.giftImage ? `<img class="img" src="${esc(m.giftImage)}" referrerpolicy="no-referrer">` : `<div class="emoji">${EMOJI[a.type] || '✨'}</div>`}
       <div class="kind">${platformLogo(m.platform)}${LABEL[a.type] || 'Evento'}</div>

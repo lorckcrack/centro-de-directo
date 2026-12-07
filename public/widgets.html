@@ -9,7 +9,7 @@
   html, body { margin: 0; background: transparent; overflow: hidden; width: 100%; height: 100%; font-family: "Segoe UI", system-ui, sans-serif; color: #fff; }
   svg { width: 1em; height: 1em; display: block; }
   .card { position: absolute; background: rgba(12, 10, 20, .82); border-radius: 18px; padding: 14px 18px; box-shadow: 0 10px 40px #0008, 0 0 0 1px #ffffff18 inset; animation: in .5s cubic-bezier(.2,1.4,.5,1); }
-  .hidden { display: none; }
+  .hidden { display: none !important; } /* !important: algunas tarjetas tienen display:flex por id */
   h3 { margin: 0 0 8px; font-size: 22px; display: flex; gap: 8px; align-items: center; }
   .bar { height: 22px; border-radius: 999px; background: #ffffff20; overflow: hidden; position: relative; }
   .bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--c2), var(--c1)); transition: width .8s ease; }
@@ -35,12 +35,14 @@
   @keyframes shine { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
   @keyframes near { 50% { transform: scale(1.025); } }
   /* ---- vertical (TikTok, 1080x1920) ---- */
-  body.v #goals { left: 50%; transform: translateX(-50%); top: 36px; width: 1000px; flex-direction: row; gap: 14px; }
+  /* vertical: franja de metas justo DEBAJO de la cámara (la cámara ocupa 0-540) */
+  body.v #goals { left: 50%; transform: translateX(-50%); top: 548px; width: 1040px; flex-direction: row; gap: 12px; animation: none; }
   body.v .goal { flex: 1; }
-  body.v .goal .left { font-size: 30px; } body.v .goal .lab, body.v .goal .rw { font-size: 19px; }
-  body.v #poll { left: 50%; right: auto; transform: translateX(-50%); top: 330px; width: 900px; }
-  body.v #give { left: 50%; right: auto; transform: translateX(-50%); top: 330px; width: 760px; }
-  body.v #question { bottom: auto; top: 1080px; width: 980px; }
+  body.v .goal { padding: 8px 12px; } body.v .goal .ic { font-size: 26px; } body.v .goal .left { font-size: 24px; } body.v .goal .lab, body.v .goal .rw { font-size: 15px; }
+  body.v .goal .bar { height: 12px; margin: 5px 0 4px; } body.v .goal .last { display: none; }
+  body.v #poll { left: 50%; right: auto; transform: translateX(-50%); top: 720px; width: 900px; }
+  body.v #give { left: 50%; right: auto; transform: translateX(-50%); top: 720px; width: 760px; }
+  body.v #question { bottom: auto; top: 1320px; width: 980px; }
   #poll { right: 24px; top: 24px; width: 440px; }
   .opt { position: relative; border-radius: 10px; background: #ffffff14; margin: 6px 0; overflow: hidden; }
   .opt i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--c2), var(--c1)); opacity: .8; transition: width .6s ease; }

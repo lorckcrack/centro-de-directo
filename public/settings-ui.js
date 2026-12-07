@@ -745,7 +745,8 @@ async function renderAlerts(body) {
   for (const f of [
     { k: 'alerts.duration', t: 'range', label: 'Duración de las alertas', min: 2, max: 20, unit: ' s' },
     { k: 'alerts.miniSeconds', t: 'range', label: 'Duración de los avisos pequeños', min: 2, max: 12, unit: ' s' },
-    { k: 'alerts.position', t: 'select', label: 'Posición', options: [['top', 'Arriba'], ['center', 'Centro'], ['bottom', 'Abajo']] },
+    { k: 'alerts.position', t: 'select', label: 'Posición en horizontal', options: [['top', 'Arriba'], ['center', 'Centro'], ['bottom', 'Abajo']] },
+    { k: 'alerts.vPos', t: 'select', label: 'Posición en vertical (TikTok)', options: [['chat', 'Abajo, sobre el chat'], ['juego', 'En medio, sobre el juego']], help: 'En vertical nunca tapan tu cámara.' },
     { k: 'alerts.confetti', t: 'switch', label: 'Confeti en las alertas grandes' },
     { k: 'alerts.color1', t: 'color', label: 'Color 1' },
     { k: 'alerts.color2', t: 'color', label: 'Color 2' },
