@@ -265,6 +265,41 @@ function panelSounds(m) {
 Voice.onChange((n, item) => { $('#ttsQueue').textContent = n ? `${n} en cola` : ''; });
 document.addEventListener('pointerdown', () => Sounds.unlock(), { once: true });
 
+// ---------- perfiles de canal ----------
+async function loadProfiles() {
+  const r = await (await fetch('/api/profiles')).json();
+  const sel = $('#profileSel');
+  sel.innerHTML = r.list.map((p) => `<option value="${esc(p.name)}" ${p.name === r.active ? 'selected' : ''}>${esc(p.name)}${p.tiktok ? ' · @' + esc(p.tiktok) : ''}</option>`).join('')
+    + '<option disabled>──────────</option><option value="__new">➕ Nuevo perfil…</option><option value="__rename">✏️ Renombrar este…</option><option value="__delete">🗑 Borrar un perfil…</option>';
+  sel.dataset.active = r.active;
+  return r;
+}
+$('#profileSel').onchange = async (e) => {
+  const sel = e.target, v = sel.value, active = sel.dataset.active;
+  sel.value = active; // se vuelve a poner hasta que termine la acción
+  if (v === '__new') {
+    const name = prompt('Nombre del nuevo perfil (ej: Viajes, Programación):');
+    if (!name) return;
+    const r = await api('/api/profiles/create', { name, copyBrand: confirm('¿Copiar tu logo, colores y redes del perfil actual?\n(Aceptar = sí · Cancelar = empezar en blanco)') });
+    if (r?.ok) { await api('/api/profiles/switch', { name }); toast(`Perfil "${name}" creado. Pon sus cuentas y claves.`); }
+  } else if (v === '__rename') {
+    const to = prompt('Nuevo nombre para el perfil "' + active + '":', active);
+    if (to && to !== active) await api('/api/profiles/rename', { from: active, to });
+  } else if (v === '__delete') {
+    const r = await (await fetch('/api/profiles')).json();
+    const others = r.list.map((p) => p.name).filter((n) => n !== active);
+    if (!others.length) return toast('No hay otros perfiles para borrar');
+    const name = prompt('Escribe el nombre exacto del perfil que quieres borrar:\n' + others.join(', '));
+    if (name && others.includes(name) && confirm(`¿Borrar el perfil "${name}"? Sus cuentas y claves guardadas se pierden.`)) await api('/api/profiles/delete', { name });
+  } else if (v !== active) {
+    toast(`Cambiando al perfil "${v}"…`);
+    const r = await api('/api/profiles/switch', { name: v });
+    if (r?.ok) toast(r.obsRestarted ? `Perfil "${v}" activo. OBS se reinició con sus claves.` : `Perfil "${v}" activo`);
+  }
+  loadProfiles();
+};
+loadProfiles();
+
 // ---------- móvil Android (scrcpy) ----------
 let phoneRunning = false;
 async function refreshPhone() {
@@ -365,6 +400,7 @@ connectSocket((d) => {
     case 'obs': { const was = state.obs.connected; state.obs = d.obs; renderOBS(); if (was !== d.obs.connected) renderChecklist(); break; }
     case 'settings': {
       const focused = document.activeElement?.closest('#drawer');
+      if (state.settings && d.settings.activeProfile !== state.settings.activeProfile) loadProfiles();
       state.settings = d.settings; applySettings(); renderPlatforms();
       if ($('#drawer').classList.contains('open') && !focused) renderDrawer();
       break;

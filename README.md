@@ -22,6 +22,7 @@ Si haces directo en varias plataformas a la vez, ya no tienes que tener cinco pe
 | 🎬 **Control de OBS** | Botón **▶ Empezar directo** que arranca a la vez todas tus emisiones, incluido el multistream horizontal + vertical con los plugins Aitum. Además: escenas, micro, grabación, estado de la conexión y elección de micrófono, cámara y pantalla. |
 | 📱 **Juegos de móvil** | Con un botón muestra la pantalla de tu Android en OBS por USB (con [scrcpy](https://github.com/Genymobile/scrcpy)), con sonido y casi sin retraso. Incluye escenas para juegos en horizontal y en vertical. |
 | ✨ **Pantallas con tu marca** | "Empezamos en breve" (con cuenta atrás), "Volvemos enseguida" y "Fin del directo", animadas, con tu nombre, tus redes y el chat en vivo (`/pantalla?tipo=inicio`, `pausa` o `fin`; añade `&v=1` para vertical). |
+| 👤 **Perfiles de canal** | Si tienes varios canales (gaming, personal, viajes…), cada perfil guarda sus cuentas, logo, redes y claves de emisión. Cambias de uno a otro con un clic y OBS se ajusta solo. |
 | 🎨 **Personalizable** | 5 temas, colores, tamaños, sonidos propios (.mp3), modo fácil y **modo avanzado** con todas las opciones. |
 
 ---

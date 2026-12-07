@@ -17,6 +17,7 @@ import { createAntiSpam, normalizeFancy } from './lib/antispam.js';
 import { createInteractive } from './lib/interactive.js';
 import { createExternalDonations } from './lib/donations.js';
 import { createPhone } from './lib/phone.js';
+import { createProfiles } from './lib/profiles.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -139,6 +140,7 @@ const connectors = createConnectors({
   onLikes: (_p, total) => interactive.setLikes(total),
 });
 const external = createExternalDonations({ emit, setStatus });
+const profiles = createProfiles({ dir: path.join(__dirname, 'perfiles'), settings, save, targetsFile: path.join(__dirname, 'destinos.json') });
 
 async function connect(p) {
   const [on, off] = connectors[p];
@@ -185,6 +187,7 @@ app.post('/api/settings', wrap(async (req, res) => {
   const before = { ...settings.channels, sl: settings.donations.streamlabsToken, se: settings.donations.streamelementsToken };
   applyPatch(settings, req.body || {});
   save();
+  profiles.saveCurrent();
   broadcast({ kind: 'settings', settings });
   ok(res);
   for (const p of PLATFORMS) if (before[p] !== settings.channels[p]) connect(p);
@@ -266,15 +269,46 @@ app.post('/api/brand/:kind', wrap(async (req, res) => {
   const kind = req.params.kind;
   if (!['logo', 'icono'].includes(kind)) throw new Error('?');
   const key = kind === 'logo' ? 'logo' : 'icon';
-  if (!req.body?.dataUrl) { // quitar
-    try { fs.unlinkSync(path.join(brandDir, `${kind}.png`)); } catch {}
-    settings.branding[key] = ''; save(); broadcast({ kind: 'settings', settings }); return ok(res);
+  if (!req.body?.dataUrl) { // quitar (el archivo se conserva por si otro perfil lo usa)
+    settings.branding[key] = ''; save(); profiles.saveCurrent(); broadcast({ kind: 'settings', settings }); return ok(res);
   }
   const m = String(req.body.dataUrl).match(/^data:image\/png;base64,(.+)$/);
   if (!m) throw new Error('La imagen debe llegar en PNG');
-  fs.writeFileSync(path.join(brandDir, `${kind}.png`), Buffer.from(m[1], 'base64'));
-  settings.branding[key] = `/marca/${kind}.png?v=${Date.now()}`;
-  save(); broadcast({ kind: 'settings', settings }); ok(res);
+  // cada perfil tiene sus propias imágenes; "icono.png" es la que usa OBS como marca de agua
+  const fname = `${profiles.slug(settings.activeProfile)}-${kind}.png`;
+  fs.writeFileSync(path.join(brandDir, fname), Buffer.from(m[1], 'base64'));
+  fs.copyFileSync(path.join(brandDir, fname), path.join(brandDir, `${kind}.png`));
+  settings.branding[key] = `/marca/${fname}?v=${Date.now()}`;
+  save(); profiles.saveCurrent(); broadcast({ kind: 'settings', settings }); ok(res);
+}));
+
+// perfiles de canal
+const copyActiveImages = () => {
+  // la marca de agua de OBS usa marca/icono.png y marca/logo.png: se copian las del perfil activo
+  for (const [kind, key] of [['icono', 'icon'], ['logo', 'logo']]) {
+    const src = String(settings.branding[key] || '').replace(/^\/marca\//, '').replace(/\?.*$/, '');
+    if (src && src !== `${kind}.png` && fs.existsSync(path.join(brandDir, src))) fs.copyFileSync(path.join(brandDir, src), path.join(brandDir, `${kind}.png`));
+  }
+};
+app.get('/api/profiles', (_q, res) => res.json({ active: settings.activeProfile, list: profiles.list() }));
+app.post('/api/profiles/create', wrap(async (req, res) => { profiles.create(req.body?.name, { copyBrand: req.body?.copyBrand !== false }); ok(res, { list: profiles.list() }); }));
+app.post('/api/profiles/rename', wrap(async (req, res) => { profiles.rename(req.body?.from, req.body?.to); broadcast({ kind: 'settings', settings }); ok(res); }));
+app.post('/api/profiles/delete', wrap(async (req, res) => { profiles.remove(req.body?.name); ok(res); }));
+app.post('/api/profiles/switch', wrap(async (req, res) => {
+  if (obs.state.streaming || obs.state.verticalStreaming) throw new Error('Termina el directo antes de cambiar de perfil');
+  const before = { ...settings.channels };
+  const targetsChanged = profiles.load(req.body?.name);
+  copyActiveImages();
+  broadcast({ kind: 'settings', settings });
+  for (const p of PLATFORMS) if (before[p] !== settings.channels[p]) connect(p);
+  // las claves de emisión del perfil se escriben en OBS (hay que cerrarlo un momento si está abierto)
+  if (targetsChanged) {
+    const wasRunning = await obs.isRunning();
+    if (wasRunning) await obs.actions.close();
+    await obs.saveTargets({});
+    if (wasRunning) await obs.actions.open();
+  }
+  ok(res, { obsRestarted: targetsChanged });
 }));
 
 // interactivo
@@ -319,7 +353,7 @@ app.post('/api/obs/:action', wrap(async (req, res) => {
 }));
 app.get('/api/targets', wrap(async (_q, res) => res.json({ targets: obs.publicTargets(), obsRunning: await obs.isRunning(), obsFound: obs.found })));
 app.post('/api/targets', wrap(async (req, res) => {
-  try { await obs.saveTargets(req.body || {}); }
+  try { await obs.saveTargets(req.body || {}); profiles.saveCurrent(); }
   catch (e) { if (e.message === 'OBS_ABIERTO') return res.status(409).json({ ok: false, error: 'OBS_ABIERTO' }); throw e; }
   ok(res, { targets: obs.publicTargets() });
 }));
