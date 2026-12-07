@@ -482,7 +482,13 @@ server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') { console.log(`\nEl Centro de Directo ya está abierto (puerto ${PORT} en uso). Abre http://localhost:${PORT}\n`); process.exit(0); }
   throw e;
 });
-server.listen(PORT, '127.0.0.1', () => {
+// Escucha en IPv4 e IPv6 (en Windows "localhost" suele ir primero por IPv6 y si no responde va lento),
+// pero solo acepta conexiones de este mismo PC.
+server.on('connection', (sock) => {
+  const ip = String(sock.remoteAddress || '');
+  if (!/^(::1|127\.|::ffff:127\.)/.test(ip)) sock.destroy();
+});
+server.listen({ port: PORT, host: '::', ipv6Only: false }, () => {
   console.log(`\n  Centro de Directo listo:\n   Panel   -> http://localhost:${PORT}\n   Overlay -> http://localhost:${PORT}/overlay\n`);
   for (const a of settings.accounts) if (settings.autoConnect) connect(a.id); else setStatus(a.id, 'off');
   external.streamlabs(settings.donations.streamlabsToken);

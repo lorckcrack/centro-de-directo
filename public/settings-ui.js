@@ -170,7 +170,55 @@ const SCHEMA = {
   ayuda: { icon: '❓', title: 'Ayuda', custom: 'renderHelp' },
 };
 
-let currentTab = 'general';
+// Pantalla de inicio de los ajustes: iconos por grupos, como las apps de un móvil
+const GROUPS = [
+  { name: 'Mi directo', items: ['emision', 'dispositivos', 'alertas', 'metas'] },
+  { name: 'Chat', items: ['voz', 'overlay', 'filtros', 'antispam'] },
+  { name: 'Comunidad', items: ['interactivo', 'donaciones', 'stats'] },
+  { name: 'Configuración', items: ['general', 'plataformas', 'ayuda'] },
+];
+const APP = {
+  emision: { kw: 'clave rtmp tiktok youtube destino servidor emitir', name: 'Emitir', desc: 'Dónde emites y tus claves', c: ['#7c3aed', '#c084fc'] },
+  dispositivos: { kw: 'microfono camara capturadora ipad pantalla audio webcam', name: 'Cámara y micro', desc: 'Micrófono, cámara, capturadora', c: ['#0ea5e9', '#67e8f9'] },
+  alertas: { kw: 'confeti sonido regalo seguidor follow me gusta compartir bienvenida donacion raid tamaño', name: 'Alertas', desc: 'Regalos, seguidores, sonidos', c: ['#f59e0b', '#fde047'] },
+  metas: { kw: 'meta objetivo reto recompensa likes diamantes rosas progreso', name: 'Metas', desc: 'Retos para tu público', c: ['#ec4899', '#f9a8d4'] },
+  voz: { kw: 'tts leer voz velocidad tono volumen hablar', name: 'Voz', desc: 'Leer el chat en voz alta', c: ['#10b981', '#6ee7b7'] },
+  overlay: { kw: 'overlay desaparecer segundos letra fuente color fondo animacion', name: 'Chat en pantalla', desc: 'Cómo se ve el chat en el directo', c: ['#6366f1', '#a5b4fc'] },
+  filtros: { name: 'Filtros', desc: 'Bots, palabras, menciones', c: ['#64748b', '#cbd5e1'] },
+  antispam: { name: 'Anti-spam', desc: 'Frena el spam y los enlaces', c: ['#ef4444', '#fca5a5'] },
+  interactivo: { kw: 'encuesta votar sorteo ganador pregunta', name: 'Interactivo', desc: 'Encuestas, sorteos, preguntas', c: ['#8b5cf6', '#f0abfc'] },
+  donaciones: { name: 'Donaciones', desc: 'Top donadores y PayPal', c: ['#eab308', '#fef08a'] },
+  stats: { name: 'Estadísticas', desc: 'Quién escribe más', c: ['#14b8a6', '#99f6e4'] },
+  general: { kw: 'tema color logo marca nombre redes oscuro claro', name: 'Apariencia', desc: 'Tema, colores, tu marca', c: ['#f43f5e', '#fda4af'] },
+  plataformas: { kw: 'tiktok euler facebook token rumble kick obs webhook', name: 'Conexiones', desc: 'TikTok, Facebook, OBS', c: ['#3b82f6', '#93c5fd'] },
+  ayuda: { name: 'Ayuda', desc: 'Cómo usar todo', c: ['#475569', '#94a3b8'] },
+};
+let homeQuery = '';
+function renderHome(body) {
+  const q = homeQuery.trim().toLowerCase();
+  const norm = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const match = (id) => !q || norm(`${APP[id].name} ${APP[id].desc} ${APP[id].kw || ''} ${SCHEMA[id].title}`).includes(norm(q));
+  // también busca dentro de las opciones ("velocidad", "confeti"…)
+  const deep = q ? Object.entries(SCHEMA).flatMap(([id, t]) => (t.fields || []).filter((f) => f.label && `${f.label} ${f.help || ''}`.toLowerCase().includes(q)).map((f) => ({ id, label: f.label }))).slice(0, 8) : [];
+  body.innerHTML = `
+    <div class="home-search"><span>🔍</span><input id="homeSearch" type="search" placeholder="Buscar un ajuste (ej: voz, confeti, micrófono…)" value="${esc(homeQuery)}"></div>
+    ${GROUPS.map((g) => {
+      const items = g.items.filter(match);
+      if (!items.length) return '';
+      return `<section class="appgroup"><h5>${g.name}</h5><div class="apps">${items.map((id) => `
+        <button class="appt" data-tab="${id}" title="${esc(APP[id].desc)}">
+          <span class="appicon" style="--a:${APP[id].c[0]};--b:${APP[id].c[1]}">${SCHEMA[id].icon}</span>
+          <b>${esc(APP[id].name)}</b><small>${esc(APP[id].desc)}</small>
+        </button>`).join('')}</div></section>`;
+    }).join('')}
+    ${deep.length ? `<section class="appgroup"><h5>Opciones encontradas</h5><div class="cardgroup">${deep.map((d) => `<button class="deeplink" data-tab="${d.id}"><span>${SCHEMA[d.id].icon}</span><span>${esc(d.label)}</span><small>${esc(APP[d.id].name)} ›</small></button>`).join('')}</div></section>` : ''}
+    ${q && !deep.length && !GROUPS.some((g) => g.items.some(match)) ? '<p class="muted" style="text-align:center;margin-top:30px">No se encontró nada con esa palabra.</p>' : ''}`;
+  const inp = body.querySelector('#homeSearch');
+  inp.oninput = () => { homeQuery = inp.value; const pos = inp.selectionStart; renderHome(body); const n = body.querySelector('#homeSearch'); n.focus(); n.setSelectionRange(pos, pos); };
+  body.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { currentTab = b.dataset.tab; renderDrawer(); });
+}
+
+let currentTab = null;
 let voices = null;
 let soundList = null;
 
@@ -193,7 +241,8 @@ async function resetSection(section) {
 }
 
 function openDrawer(tab) {
-  if (tab) currentTab = tab;
+  currentTab = tab || null; // sin sección: pantalla de inicio con los iconos
+  homeQuery = '';
   document.getElementById('drawer').classList.add('open');
   document.getElementById('drawerBg').hidden = false;
   renderDrawer();
@@ -206,18 +255,32 @@ function closeDrawer() {
 function renderDrawer() {
   const adv = !!state.settings.advanced;
   document.getElementById('advToggle').checked = adv;
-  document.getElementById('tabs').innerHTML = Object.entries(SCHEMA).map(([id, t]) =>
-    `<button class="tab ${id === currentTab ? 'on' : ''}" data-tab="${id}"><span>${t.icon}</span>${t.title}</button>`).join('');
-  document.querySelectorAll('.tab').forEach((b) => b.onclick = () => { currentTab = b.dataset.tab; renderDrawer(); });
-  const tab = SCHEMA[currentTab];
   const body = document.getElementById('drawerBody');
+  const head = document.getElementById('drawerTitle');
+  const back = document.getElementById('drawerBack');
   body.scrollTop = 0;
+  body.classList.toggle('home', !currentTab);
+  const tab = currentTab && SCHEMA[currentTab];
+  back.hidden = !tab;
+  // "Más opciones" solo aparece en las secciones que tienen opciones avanzadas
+  document.getElementById('advWrap').hidden = !tab || !(tab.fields?.some((f) => f.adv) || ['interactivo'].includes(currentTab));
+  if (!tab) { head.innerHTML = 'Ajustes'; renderHome(body); return; }
+  const meta = APP[currentTab] || { name: tab.title, c: ['#7c3aed', '#ec4899'] };
+  head.innerHTML = `<span class="appicon sm" style="--a:${meta.c[0]};--b:${meta.c[1]}">${tab.icon}</span>${esc(meta.name)}`;
   if (tab.custom) { window[tab.custom](body); return; }
   body.innerHTML = '';
+  // las opciones se agrupan en tarjetas (cada título abre una tarjeta nueva)
+  let card = null;
+  const newCard = () => { card = document.createElement('div'); card.className = 'cardgroup'; body.appendChild(card); };
   for (const f of tab.fields) {
     if (f.adv && !adv) continue;
-    body.appendChild(renderField(f));
+    const el = renderField(f);
+    if (f.h || f.t === 'h') { body.appendChild(el); newCard(); continue; }
+    if (f.t === 'preview' || f.t === 'note') { body.appendChild(el); card = null; continue; }
+    if (!card) newCard();
+    card.appendChild(el);
   }
+  body.querySelectorAll('.cardgroup:empty').forEach((c) => c.remove());
   if (!adv && tab.fields.some((f) => f.adv)) {
     const n = document.createElement('p'); n.className = 'adv-note';
     n.innerHTML = `Hay ${tab.fields.filter((f) => f.adv && f.k).length} opciones más en <a href="#" id="goAdv">Modo avanzado</a>.`;

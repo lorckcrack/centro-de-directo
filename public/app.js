@@ -413,10 +413,12 @@ $('#btnTts').onclick = () => { Sounds.unlock(); saveSetting('tts.enabled', !stat
 $('#btnSkip').onclick = () => { api('/api/tts/skip'); Voice.skip(); };
 $('#btnSettings').onclick = () => openDrawer();
 $('#closeDrawer').onclick = closeDrawer;
+$('#drawerBack').onclick = () => { currentTab = null; renderDrawer(); };
 $('#drawerBg').onclick = closeDrawer;
 $('#advToggle').onchange = (e) => toggleAdvanced(e.target.checked);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { if ($('#modalBg')) closeModal(); else closeDrawer(); }
+  // Esc: cierra la ventanita; dentro de una sección vuelve a los iconos; en los iconos cierra los ajustes
+  if (e.key === 'Escape') { if ($('#modalBg')) closeModal(); else if (currentTab && $('#drawer').classList.contains('open')) { currentTab = null; renderDrawer(); } else closeDrawer(); }
   if (!e.ctrlKey) return;
   const k = e.key.toLowerCase();
   if (k === 'f') { e.preventDefault(); $('#search').focus(); }

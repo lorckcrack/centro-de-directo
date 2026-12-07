@@ -112,13 +112,14 @@
 <div id="drawerBg" class="drawer-bg" hidden></div>
 <aside id="drawer" class="drawer" aria-hidden="true">
   <header class="drawer-head">
-    <h2>Ajustes</h2>
-    <label class="switch adv-switch" title="Muestra todas las opciones">
-      <input type="checkbox" id="advToggle"><span></span> Modo avanzado
+    <button id="drawerBack" class="back" hidden>‹ Ajustes</button>
+    <h2 id="drawerTitle">Ajustes</h2>
+    <label class="switch adv-switch" title="Muestra todas las opciones" id="advWrap">
+      <input type="checkbox" id="advToggle"><span></span> Más opciones
     </label>
-    <button id="closeDrawer" class="btn icon">✕</button>
+    <button id="closeDrawer" class="btn icon" title="Cerrar">✕</button>
   </header>
-  <nav class="tabs" id="tabs"></nav>
+  <nav class="tabs" id="tabs" hidden></nav>
   <div class="drawer-body" id="drawerBody"></div>
 </aside>
 
