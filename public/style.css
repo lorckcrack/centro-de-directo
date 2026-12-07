@@ -314,3 +314,31 @@ body.dock #search { min-width: 90px; }
 .destchip.off { opacity: .55; } .destchip .plogo { font-size: 18px; }
 .fold { margin: 4px 0 10px; } .fold summary { cursor: pointer; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
 .fold summary small { text-transform: none; letter-spacing: 0; opacity: .7; }
+
+/* ---- alertas y metas ---- */
+.tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tier { display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); font-size: 13px; }
+.tier b { font-size: 15px; } .tier small { color: var(--muted); }
+.tier.mid { border-color: #a78bfa; } .tier.big { border-color: #f59e0b; background: color-mix(in srgb, #f59e0b 10%, var(--panel2)); }
+.tier input, .altype input, .altype select, .goalcard input, .goalcard select { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; color: var(--text); min-width: 0; }
+.tier input { width: 70px; }
+.altype, .goalcard { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 8px 0; background: var(--panel2); }
+.altype.off, .goalcard.off { opacity: .55; }
+.altype.off .albody { display: none; }
+.alhead, .gchead { display: flex; align-items: center; gap: 10px; }
+.alhead > div { flex: 1; display: flex; flex-direction: column; } .alhead small { font-size: 11px; }
+.alic { font-size: 24px; }
+.albody { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.albody label, .gfields label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.albody .txt { width: 100%; }
+.alrow { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.alrow label { flex-direction: row; align-items: center; gap: 6px; }
+.alrow .ex { width: 90px; }
+.gchead select { flex: 1; font-weight: 600; }
+.gprog { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; margin: 10px 0 6px; }
+.gprog .goalbar { grid-column: 1 / -1; height: 12px; }
+.gprog small { color: var(--muted); }
+.gbtns { display: flex; gap: 4px; }
+.gfields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.gfields .wide { grid-column: 1 / -1; }
+.gfields input, .gfields select { width: 100%; }

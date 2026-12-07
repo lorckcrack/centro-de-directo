@@ -3,63 +3,122 @@
 <head>
 <meta charset="utf-8">
 <title>Alertas</title>
-<!-- Alertas animadas para OBS (follows, subs, regalos, donaciones, raids). Se configuran en el panel → Ajustes → Alertas -->
+<!-- Alertas para OBS. 3 tamaños: aviso pequeño (no tapa el juego), alerta normal y alerta grande con confeti.
+     También celebra las metas cumplidas. ?v=1 = versión vertical (1080x1920). Todo se configura en el panel → Alertas. -->
 <style>
-  html, body { margin: 0; background: transparent; overflow: hidden; height: 100%; font-family: "Segoe UI", system-ui, sans-serif; }
+  html, body { margin: 0; background: transparent; overflow: hidden; width: 100%; height: 100%; font-family: "Bahnschrift", "Segoe UI", system-ui, sans-serif; color: #fff; }
   svg { width: 1em; height: 1em; display: block; }
-  #stage { position: absolute; left: 0; right: 0; display: flex; justify-content: center; padding: 40px; }
+  :root { --s: 1; }
+  body.v { --s: 1.25; }
+  /* ---- alerta normal / grande ---- */
+  #stage { position: absolute; left: 0; right: 0; display: flex; justify-content: center; padding: calc(40px * var(--s)); pointer-events: none; }
   #stage.top { top: 0; } #stage.center { top: 50%; transform: translateY(-50%); } #stage.bottom { bottom: 0; }
-  .alert { min-width: 520px; max-width: 80vw; padding: 22px 34px; border-radius: 24px; color: #fff; text-align: center;
+  body.v #stage.top { top: 6%; }
+  .alert { position: relative; min-width: calc(520px * var(--s)); max-width: 86vw; padding: calc(22px * var(--s)) calc(34px * var(--s)); border-radius: 26px; text-align: center;
     background: linear-gradient(135deg, var(--c1), var(--c2)); box-shadow: 0 18px 60px #000a, 0 0 0 3px #ffffff30 inset;
     animation: enter .6s cubic-bezier(.2,1.5,.5,1), leave .5s ease-in var(--out) forwards; }
-  .kind { display: flex; gap: 10px; align-items: center; justify-content: center; font-size: 22px; font-weight: 600; opacity: .95; text-transform: uppercase; letter-spacing: 2px; }
-  .user { font-size: 52px; font-weight: 800; margin-top: 4px; text-shadow: 0 3px 10px #0006; }
-  .text { font-size: 28px; font-weight: 600; margin-top: 2px; }
-  .alert.big { min-width: 680px; padding: 30px 44px; box-shadow: 0 18px 80px #f59e0baa, 0 0 0 4px #fde68a inset; }
-  .alert.big .user { font-size: 64px; }
-  .amt { background: #0005; border-radius: 10px; padding: 2px 10px; margin-left: 6px; }
-  .dm { font-size: 26px; font-style: italic; margin-top: 8px; opacity: .95; }
-  .kind .plogo { font-size: 22px; }
-  .emoji { font-size: 64px; line-height: 1; animation: bounce 1s ease-in-out infinite; }
+  .alert.big { padding: calc(34px * var(--s)) calc(48px * var(--s)); box-shadow: 0 0 0 4px #fde68a inset, 0 20px 90px var(--c2), 0 0 160px var(--c1); animation: enter .7s cubic-bezier(.2,1.6,.5,1), shake .5s .7s, leave .5s ease-in var(--out) forwards; }
+  .alert .img { height: calc(80px * var(--s)); margin: 0 auto 6px; display: block; filter: drop-shadow(0 6px 14px #0008); animation: bounce 1s ease-in-out infinite; }
+  .alert .img.av { border-radius: 50%; border: 3px solid #fff; }
+  .alert .emoji { font-size: calc(64px * var(--s)); line-height: 1; animation: bounce 1s ease-in-out infinite; }
+  .kind { display: flex; gap: 10px; align-items: center; justify-content: center; font-size: calc(20px * var(--s)); font-weight: 700; opacity: .95; text-transform: uppercase; letter-spacing: .18em; }
+  .kind .plogo { font-size: 1.1em; }
+  .user { font-size: calc(50px * var(--s)); font-weight: 800; margin-top: 4px; text-shadow: 0 3px 10px #0006; line-height: 1.05; }
+  .big .user { font-size: calc(66px * var(--s)); }
+  .text { font-size: calc(28px * var(--s)); font-weight: 600; margin-top: 4px; }
+  .dm { font-size: calc(24px * var(--s)); font-style: italic; margin-top: 8px; opacity: .95; }
+  .pts { display: inline-block; margin-top: 8px; background: #0005; border-radius: 999px; padding: 3px 14px; font-size: calc(20px * var(--s)); font-weight: 700; }
+  /* ---- avisos pequeños (seguidores, compartidos, regalos pequeños, bienvenidas) ---- */
+  #toasts { position: absolute; left: calc(24px * var(--s)); bottom: calc(24px * var(--s)); display: flex; flex-direction: column-reverse; gap: 8px; }
+  body.v #toasts { left: 50%; transform: translateX(-50%); bottom: 34%; align-items: center; }
+  .toast { display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 8px; border-radius: 999px; font-size: calc(22px * var(--s)); font-weight: 600;
+    background: rgba(12, 10, 20, .82); border: 2px solid var(--c2); box-shadow: 0 6px 24px #0008; animation: tin .35s ease-out, tout .4s ease-in var(--out) forwards; }
+  .toast img { width: 1.7em; height: 1.7em; border-radius: 50%; object-fit: cover; }
+  .toast .ico { width: 1.7em; height: 1.7em; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, var(--c1), var(--c2)); font-size: .9em; }
+  /* ---- meta cumplida ---- */
+  #goal { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+  .goaldone { text-align: center; padding: 30px 50px; border-radius: 30px; background: linear-gradient(135deg, #f59e0b, #ec4899, #7c3aed); background-size: 200% 200%;
+    box-shadow: 0 0 0 4px #fff8 inset, 0 30px 120px #ec4899aa; animation: enter .7s cubic-bezier(.2,1.6,.5,1), grad 3s linear infinite, leave .6s ease-in 6.4s forwards; }
+  .goaldone .t1 { font-size: calc(30px * var(--s)); letter-spacing: .3em; font-weight: 800; }
+  .goaldone .t2 { font-size: calc(70px * var(--s)); font-weight: 900; line-height: 1.05; margin: 6px 0; }
+  .goaldone .t3 { font-size: calc(30px * var(--s)); font-weight: 600; }
+  canvas { position: absolute; inset: 0; pointer-events: none; }
   @keyframes enter { from { opacity: 0; transform: translateY(-60px) scale(.7); } }
   @keyframes leave { to { opacity: 0; transform: translateY(-40px) scale(.9); } }
-  @keyframes bounce { 50% { transform: translateY(-10px) rotate(-6deg); } }
+  @keyframes shake { 20%, 60% { transform: rotate(-2deg) scale(1.03); } 40%, 80% { transform: rotate(2deg) scale(1.03); } }
+  @keyframes bounce { 50% { transform: translateY(-8px) rotate(-5deg); } }
+  @keyframes tin { from { opacity: 0; transform: translateX(-30px); } }
+  @keyframes tout { to { opacity: 0; transform: translateX(-30px); } }
+  @keyframes grad { to { background-position: 200% 200%; } }
 </style>
 </head>
 <body>
+<canvas id="fx"></canvas>
 <div id="stage" class="top"></div>
+<div id="toasts"></div>
+<div id="goal"></div>
 <script src="common.js"></script>
 <script>
-  const stage = document.getElementById('stage');
-  const KINDS = {
-    follow: ['❤️', 'Nuevo seguidor'], sub: ['⭐', 'Nueva suscripción'], gift: ['🎁', 'Regalo'],
-    superchat: ['💰', 'Donación'], raid: ['🚀', 'Raid'], member: ['💎', 'Nuevo miembro'], other: ['✨', 'Evento'],
-  };
-  let a = null; const queue = []; let busy = false;
-  let cur = 'USD';
+  if (new URLSearchParams(location.search).get('v') === '1') document.body.classList.add('v');
+  const stage = document.getElementById('stage'), toasts = document.getElementById('toasts'), goalBox = document.getElementById('goal');
+  const EMOJI = { follow: '❤️', sub: '⭐', gift: '🎁', superchat: '💰', raid: '🚀', member: '💎', share: '↗️', like: '❤️', first: '👋' };
+  const LABEL = { follow: 'Nuevo seguidor', sub: 'Suscripción', gift: 'Regalo', superchat: 'Donación', raid: 'Raid', member: 'Nuevo fan', share: 'Compartido', like: 'Me gusta', first: 'Bienvenida' };
+  let S = null; const queue = []; let busy = false;
+  const css = (el) => { el.style.setProperty('--c1', S.alerts.color1); el.style.setProperty('--c2', S.alerts.color2); };
+
+  function toast(m, a) {
+    const el = document.createElement('div'); el.className = 'toast'; css(el);
+    const secs = S.alerts.miniSeconds || 4;
+    el.style.setProperty('--out', (secs - 0.4) + 's');
+    el.innerHTML = `${a.image ? `<img src="${esc(a.image)}" referrerpolicy="no-referrer">` : `<span class="ico">${EMOJI[a.type] || '✨'}</span>`}<span>${esc(a.text)}</span>`;
+    toasts.appendChild(el);
+    while (toasts.children.length > 4) toasts.firstChild.remove();
+    setTimeout(() => el.remove(), secs * 1000);
+  }
   function show(m) {
-    const [emoji, label] = m.big ? ['💎', '¡Gran donación!'] : KINDS[m.event] || KINDS.other;
+    const a = m.alert, big = a.tier === 'big';
     const info = PLATFORM_INFO[m.platform] || PLATFORM_INFO.externo;
-    const dur = (m.big ? a.duration * 1.6 : a.duration);
-    stage.className = a.position;
-    stage.innerHTML = `<div class="alert ${m.big ? 'big' : ''}" style="--c1:${m.big ? '#f59e0b' : a.color1};--c2:${m.big ? '#ef4444' : a.color2};--out:${dur - 0.5}s">
-      <div class="emoji">${m.giftImage ? `<img src="${esc(m.giftImage)}" referrerpolicy="no-referrer" style="height:72px">` : emoji}</div>
-      <div class="kind">${platformLogo(m.platform)}${label} · ${info.name}</div>
-      <div class="user">${esc(m.user)}</div><div class="text">${esc(m.text)}${m.value ? ` <span class="amt">≈ ${money(m.value, cur)}</span>` : ''}</div>
-      ${m.donationMessage ? `<div class="dm">“${esc(m.donationMessage)}”</div>` : ''}</div>`;
+    const dur = S.alerts.duration * (big ? 1.6 : 1);
+    stage.className = S.alerts.position;
+    stage.innerHTML = `<div class="alert ${big ? 'big' : ''}" style="--out:${dur - 0.5}s">
+      ${m.giftImage ? `<img class="img" src="${esc(m.giftImage)}" referrerpolicy="no-referrer">` : `<div class="emoji">${EMOJI[a.type] || '✨'}</div>`}
+      <div class="kind">${platformLogo(m.platform)}${LABEL[a.type] || 'Evento'}</div>
+      <div class="text" style="font-size:${big ? 'calc(40px * var(--s))' : ''};font-weight:800">${esc(a.text)}</div>
+      ${m.donationMessage ? `<div class="dm">“${esc(m.donationMessage)}”</div>` : ''}
+      ${a.points >= 1 && a.type === 'gift' ? `<div class="pts">💎 ${a.points}</div>` : ''}</div>`;
+    css(stage.firstElementChild);
+    if (big && S.alerts.confetti) confetti(220);
     busy = true;
     setTimeout(() => { stage.innerHTML = ''; busy = false; if (queue.length) show(queue.shift()); }, dur * 1000);
   }
+  function goalDone(g) {
+    goalBox.innerHTML = `<div class="goaldone"><div class="t1">🎉 META CUMPLIDA 🎉</div><div class="t2">${esc(g.icon || '')} ${Number(g.target).toLocaleString('es')} ${esc(g.label || '')}</div>${g.reward ? `<div class="t3">${esc(g.reward)}</div>` : ''}</div>`;
+    if (S.goals.celebrate) confetti(320);
+    setTimeout(() => (goalBox.innerHTML = ''), 7200);
+  }
+  // confeti ligero en canvas
+  const cv = document.getElementById('fx'), cx = cv.getContext('2d'); let parts = [], anim = null;
+  function confetti(n) {
+    cv.width = innerWidth; cv.height = innerHeight;
+    const cols = [S.alerts.color1, S.alerts.color2, '#facc15', '#22d3ee', '#fff'];
+    for (let i = 0; i < n; i++) parts.push({ x: cv.width / 2 + (Math.random() - .5) * cv.width * .4, y: cv.height * .35, vx: (Math.random() - .5) * 18, vy: -Math.random() * 18 - 6,
+      r: Math.random() * 8 + 5, c: cols[i % cols.length], a: Math.random() * 6, va: (Math.random() - .5) * .3, life: 0 });
+    if (!anim) anim = requestAnimationFrame(tick);
+  }
+  function tick() {
+    cx.clearRect(0, 0, cv.width, cv.height);
+    parts = parts.filter((p) => p.life < 220 && p.y < cv.height + 40);
+    for (const p of parts) { p.life++; p.vy += .45; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.a += p.va;
+      cx.save(); cx.translate(p.x, p.y); cx.rotate(p.a); cx.fillStyle = p.c; cx.globalAlpha = Math.max(0, 1 - p.life / 220); cx.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); cx.restore(); }
+    anim = parts.length ? requestAnimationFrame(tick) : null;
+  }
   connectSocket((d) => {
-    if (d.kind === 'init' || d.kind === 'settings') { a = d.settings.alerts; cur = d.settings.donations.currency; }
-    else if (d.kind === 'message' && a?.enabled && d.msg.type === 'event' && !d.msg.quiet && !d.msg.spam) {
-      const k = d.msg.event || 'other';
-      if (a[k] === false && !d.msg.big) return;
-      busy ? queue.push(d.msg) : show(d.msg);
-      if (queue.length > 10) queue.shift();
-    } else if (d.kind === 'alert-test' && a) show(d.big
-      ? { platform: 'youtube', event: 'superchat', big: true, value: 50, user: 'Donador de prueba', text: 'Super Chat de $50.00', donationMessage: '¡Eres el mejor streamer!' }
-      : { platform: 'twitch', event: 'sub', user: 'Espectador de prueba', text: '¡se ha suscrito!' });
+    if (d.kind === 'init' || d.kind === 'settings') S = d.settings;
+    else if (d.kind === 'message' && S && d.msg.alert) {
+      const m = d.msg;
+      if (m.alert.tier === 'mini') toast(m, m.alert);
+      else { busy ? queue.push(m) : show(m); if (queue.length > 12) queue.shift(); }
+    } else if (d.kind === 'goal-done' && S) goalDone(d.goal);
   });
 </script>
 </body>

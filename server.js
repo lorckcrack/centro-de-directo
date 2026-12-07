@@ -18,6 +18,8 @@ import { createInteractive } from './lib/interactive.js';
 import { createExternalDonations } from './lib/donations.js';
 import { createPhone } from './lib/phone.js';
 import { createProfiles } from './lib/profiles.js';
+import { createAlerts } from './lib/alerts.js';
+import { createGoals, GOAL_TYPES } from './lib/goals.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -114,6 +116,8 @@ function emit(msg) {
   if (!stats.platforms[m.platform]) return;
   classify(m);
   interactive.onMessage(m); // calcula m.value en donaciones
+  m.alert = buildAlert(m);  // alerta (o aviso pequeño) según el tipo y el valor
+  if (!m.test) goals.onMessage(m); // las pruebas no cuentan para las metas
   if (m.value) {
     const d = settings.donations;
     m.big = m.value >= d.bigAmount;
@@ -150,6 +154,27 @@ const tts = createTTS({ getSettings: () => settings, broadcast });
 const obsDir = settings.obsPath || path.join(ROOT, 'OBS');
 const obs = createOBS({ root: ROOT, obsDir, dataDir: __dirname, broadcast });
 const interactive = createInteractive({ getSettings: () => settings, broadcast });
+const buildAlert = createAlerts(() => settings);
+const goals = createGoals({ getSettings: () => settings, broadcast, file: path.join(__dirname, 'progreso-metas.json') });
+// ajustes antiguos de alertas (alerts.follow = false…) pasan a la lista de tipos
+for (const k of ['follow', 'sub', 'gift', 'superchat', 'raid', 'member']) {
+  if (settings.alerts[k] === false && settings.alerts.types?.[k]) settings.alerts.types[k].on = false;
+  delete settings.alerts[k];
+}
+delete settings.alerts.other;
+save();
+// "me gusta": se suman a las metas y, cada X, se lanza una alerta de hito
+function handleLikes(total, accountId, platform) {
+  const before = interactive.publicState().counters.likes;
+  interactive.setLikes(total, accountId);
+  const after = interactive.publicState().counters.likes;
+  if (after <= before) return;
+  goals.addLikes(after - before);
+  const every = settings.alerts.types?.like?.every || 0;
+  if (every > 0 && Math.floor(after / every) > Math.floor(before / every)) {
+    emit({ platform, type: 'event', event: 'like', user: 'El chat', total: Math.floor(after / every) * every, text: `¡${(Math.floor(after / every) * every).toLocaleString('es')} me gusta!` });
+  }
+}
 const external = createExternalDonations({ emit, setStatus });
 const profiles = createProfiles({ dir: path.join(__dirname, 'perfiles'), settings, save, targetsFile: path.join(__dirname, 'destinos.json') });
 
@@ -165,7 +190,7 @@ function connectorFor(acc) {
     getKickKey: () => settings.channels.kickKey,
     getTikTokKey: () => settings.channels.tiktokSignKey,
     getFacebookToken: () => settings.channels.facebookToken,
-    onLikes: (_p, total) => interactive.setLikes(total, acc.id),
+    onLikes: (_p, total) => handleLikes(total, acc.id, acc.platform),
   })[acc.platform];
 }
 async function disconnect(id) {
@@ -208,7 +233,7 @@ setInterval(() => {
 }, 10000);
 
 wss.on('connection', (ws) => {
-  ws.send(JSON.stringify({ kind: 'init', settings, status, stats: statsPublic(), history: history.slice(-300), obs: obs.state, interactive: interactive.publicState() }));
+  ws.send(JSON.stringify({ kind: 'init', settings, status, stats: statsPublic(), history: history.slice(-300), obs: obs.state, interactive: interactive.publicState(), goals: goals.publicState(), goalTypes: GOAL_TYPES }));
 });
 
 // ---------- API ----------
@@ -388,7 +413,40 @@ app.post('/api/tts/test', wrap(async (req, res) => {
   await tts.speak(req.body?.text || 'Hola, así sonará la voz del chat en tu directo.', req.body?.voice || settings.tts.voice);
   ok(res);
 }));
-app.post('/api/alert-test', (req, res) => { broadcast({ kind: 'alert-test', big: !!req.body?.big }); ok(res); });
+// prueba de una alerta concreta (tipo y tamaño), igual que si pasara de verdad
+const ALERT_SAMPLES = {
+  gift: { tiktok: { event: 'gift', user: 'Lucía', giftName: 'Rosa', count: 5, diamonds: 5, text: 'envió 5x Rosa' } },
+  giftNormal: { tiktok: { event: 'gift', user: 'Marcos', giftName: 'Perfume', count: 1, diamonds: 20, text: 'envió 1x Perfume' } },
+  giftBig: { tiktok: { event: 'gift', user: 'Gran Fan', giftName: 'León', count: 1, diamonds: 299, text: 'envió 1x León' } },
+  follow: { tiktok: { event: 'follow', user: 'NuevoSeguidor', text: 'te ha empezado a seguir' } },
+  share: { tiktok: { event: 'share', user: 'Amiga_23', text: 'compartió el directo' } },
+  like: { tiktok: { event: 'like', user: 'El chat', total: 1000, text: '¡1.000 me gusta!' } },
+  member: { tiktok: { event: 'member', user: 'SuperFan', text: '¡se hizo Super Fan!' } },
+  sub: { twitch: { event: 'sub', user: 'NuevoSub', text: '¡se ha suscrito!' } },
+  superchat: { youtube: { event: 'superchat', user: 'Donador', amount: 5, amountText: '$5.00', donationMessage: '¡Grande!', text: 'Super Chat de $5.00' } },
+  raid: { twitch: { event: 'raid', user: 'OtroStreamer', viewers: 42, text: '¡hizo raid con 42 espectadores!' } },
+};
+app.post('/api/alert-test', (req, res) => {
+  const key = req.body?.type || (req.body?.big ? 'giftBig' : 'giftNormal');
+  if (key === 'first') { emit({ platform: 'tiktok', user: 'Visitante' + Math.floor(Math.random() * 999), text: 'hola, ¡primera vez aquí!' }); return ok(res); }
+  const [platform, sample] = Object.entries(ALERT_SAMPLES[key] || ALERT_SAMPLES.giftNormal)[0];
+  emit({ platform, type: 'event', ...sample, test: true });
+  ok(res);
+});
+app.get('/api/goals', (_q, res) => res.json({ goals: goals.publicState(), types: GOAL_TYPES }));
+app.post('/api/goals/reset', (req, res) => { goals.reset(req.body?.id); ok(res); });
+app.post('/api/goals/adjust', (req, res) => { goals.adjust(req.body?.id, req.body?.delta); ok(res); });
+app.post('/api/goals/save', wrap(async (req, res) => {
+  const list = Array.isArray(req.body?.list) ? req.body.list : null;
+  if (!list) throw new Error('Lista de metas no válida');
+  settings.goals.list = list.map((g) => ({
+    id: String(g.id || `g-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`),
+    type: GOAL_TYPES[g.type] ? g.type : 'likes', target: Math.max(1, Math.round(Number(g.target) || 1)),
+    reward: String(g.reward || '').slice(0, 80), label: String(g.label || '').slice(0, 40), gift: String(g.gift || '').slice(0, 40),
+    auto: ['x2', 'plus', 'none'].includes(g.auto) ? g.auto : 'x2', on: g.on !== false,
+  }));
+  save(); profiles.saveCurrent(); broadcast({ kind: 'settings', settings }); goals.push(); ok(res);
+}));
 app.post('/api/tts/skip', (_q, res) => { tts.skip(); ok(res); });
 app.post('/api/tts/clear', (_q, res) => { tts.clear(); ok(res); });
 app.get('/tts/:id.mp3', (req, res) => {

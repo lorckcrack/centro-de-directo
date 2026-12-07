@@ -91,10 +91,16 @@
     const el = document.createElement('div'); el.className = 'm';
     el.innerHTML = `${platformLogo(m.platform)}<b style="color:${readableColor(m.color, PLATFORM_INFO[m.platform]?.color || '#fff')}">${esc(m.user)}</b><span>${esc(m.blocked ? m.masked : m.text)}</span>`;
     $('chat').appendChild(el);
+    el.dataset.t = Date.now();
     while ($('chat').children.length > 5) $('chat').firstChild.remove();
   }
+  // el chat de estas pantallas también desaparece (mismo tiempo que el overlay)
+  setInterval(() => {
+    const secs = window.__fade ?? 30; if (!(secs > 0)) return;
+    for (const el of [...$('chat').children]) if (Date.now() - Number(el.dataset.t) > secs * 1000) el.remove();
+  }, 1000);
   connectSocket((d) => {
-    if (d.kind === 'init' || d.kind === 'settings') apply(d.settings);
+    if (d.kind === 'init' || d.kind === 'settings') { apply(d.settings); window.__fade = d.settings.overlay.fade; }
     else if (d.kind === 'message') addChat(d.msg);
   });
 </script>

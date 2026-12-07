@@ -293,8 +293,8 @@ function setHighlight(m) {
 const panelWants = (o) => o === 'panel' || o === 'both';
 function panelSounds(m) {
   const s = state.settings; if (!s || !panelWants(s.sounds.output) || m.bot || m.spam) return;
-  if (m.big) Sounds.play(s.donations.bigSound, s.sounds.volume);
-  else if (m.type === 'event') Sounds.play(s.alerts.enabled ? s.alerts.sound : s.sounds.event, s.sounds.volume);
+  if (m.alert) Sounds.play(m.alert.tier === 'big' ? s.donations.bigSound : m.alert.sound, s.sounds.volume);
+  else if (m.type === 'event') Sounds.play(s.sounds.event, s.sounds.volume);
   else if (m.mention) Sounds.play(s.sounds.mention, s.sounds.volume);
   else Sounds.play(s.sounds.newMessage, s.sounds.volume);
 }
@@ -430,13 +430,18 @@ buildFilters(); applyPrefs();
 connectSocket((d) => {
   switch (d.kind) {
     case 'init':
-      Object.assign(state, { settings: d.settings, status: d.status, stats: d.stats, obs: d.obs, interactive: d.interactive });
+      Object.assign(state, { settings: d.settings, status: d.status, stats: d.stats, obs: d.obs, interactive: d.interactive, goals: d.goals, goalTypes: d.goalTypes });
       messages = d.history; applySettings(); renderPlatforms(); renderOBS(); rerender(); renderChecklist(); renderMoney();
       break;
     case 'interactive':
       state.interactive = d.data; renderMoney();
       if (currentTab === 'interactivo' && $('#drawer').classList.contains('open') && !document.activeElement?.closest('#drawer')) renderInteractive($('#drawerBody'));
       break;
+    case 'goals':
+      state.goals = d.goals;
+      if (currentTab === 'metas' && $('#drawer').classList.contains('open') && !document.activeElement?.closest('#drawer')) renderGoals($('#drawerBody'));
+      break;
+    case 'goal-done': toast(`🎉 ¡Meta cumplida! ${d.goal.icon || ''} ${d.goal.target} ${d.goal.label || ''}${d.goal.reward ? ' → ' + d.goal.reward : ''}`); break;
     case 'giveaway-winner': toast(`🎉 Ganador del sorteo: ${d.winner.user} (${PLATFORM_INFO[d.winner.platform]?.name || ''})`); Sounds.play('fanfarria', 70); break;
     case 'message': addMessage(d.msg); panelSounds(d.msg); break;
     case 'status': state.status = d.status; renderPlatforms(); break;

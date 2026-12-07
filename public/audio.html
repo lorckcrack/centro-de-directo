@@ -17,11 +17,13 @@
     else if (d.kind === 'message' && wants(settings.sounds.output)) {
       const m = d.msg, s = settings.sounds;
       if (m.bot || m.spam || m.quiet) return;
-      if (m.big) Sounds.play(settings.donations.bigSound, s.volume);
-      else if (m.type === 'event') Sounds.play(settings.alerts.enabled ? settings.alerts.sound : s.event, s.volume);
+      // cada alerta tiene su sonido; las grandes, el de "donación grande"
+      if (m.alert) Sounds.play(m.alert.tier === 'big' ? settings.donations.bigSound : m.alert.sound, s.volume);
+      else if (m.type === 'event') Sounds.play(s.event, s.volume);
       else if (m.mention) Sounds.play(s.mention, s.volume);
       else Sounds.play(s.newMessage, s.volume);
-    } else if (d.kind === 'sound-test' && wants(settings.sounds.output)) Sounds.play(d.name, settings.sounds.volume);
+    } else if (d.kind === 'goal-done' && wants(settings.sounds.output) && settings.goals.celebrate) Sounds.play('fanfarria', settings.sounds.volume);
+    else if (d.kind === 'sound-test' && wants(settings.sounds.output)) Sounds.play(d.name, settings.sounds.volume);
   });
 </script>
 </body></html>

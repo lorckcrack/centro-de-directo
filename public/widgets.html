@@ -14,8 +14,33 @@
   .bar { height: 22px; border-radius: 999px; background: #ffffff20; overflow: hidden; position: relative; }
   .bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #f59e0b, #ec4899); transition: width .8s ease; }
   .bar span { position: relative; display: block; text-align: center; font-size: 14px; font-weight: 700; line-height: 22px; text-shadow: 0 1px 2px #000; }
-  #goals { left: 24px; top: 24px; width: 420px; display: flex; flex-direction: column; gap: 10px; }
-  #goals .row { font-size: 15px; font-weight: 600; margin-bottom: 4px; display: flex; justify-content: space-between; }
+  /* ---- metas ---- */
+  #goals { left: 24px; top: 24px; width: 440px; display: flex; flex-direction: column; gap: 10px; background: none; box-shadow: none; padding: 0; }
+  .goal { background: rgba(12, 10, 20, .84); border-radius: 18px; padding: 12px 16px; box-shadow: 0 10px 40px #0008, 0 0 0 1px #ffffff18 inset; animation: in .5s cubic-bezier(.2,1.4,.5,1); }
+  .goal .top { display: flex; align-items: center; gap: 10px; }
+  .goal .ic { font-size: 30px; line-height: 1; filter: drop-shadow(0 2px 6px #0008); }
+  .goal .lab { font-size: 15px; font-weight: 700; opacity: .85; text-transform: uppercase; letter-spacing: .08em; }
+  .goal .left { font-size: 24px; font-weight: 800; }
+  .goal .left b { background: linear-gradient(90deg, #facc15, #f472b6); -webkit-background-clip: text; color: transparent; }
+  .goal .nums { margin-left: auto; font-size: 15px; font-weight: 700; opacity: .9; font-variant-numeric: tabular-nums; text-align: right; }
+  .goal .bar { height: 16px; margin: 8px 0 6px; }
+  .goal .bar i { background: linear-gradient(90deg, #7c3aed, #ec4899, #f59e0b); background-size: 200% 100%; animation: flow 2.5s linear infinite; box-shadow: 0 0 14px #ec4899aa; }
+  .goal .bar i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, #fff6, transparent); animation: shine 2s ease-in-out infinite; }
+  .goal .rw { font-size: 15px; font-weight: 600; }
+  .goal .rw b { color: #fde68a; }
+  .goal .last { font-size: 13px; opacity: .85; margin-top: 3px; }
+  .goal.almost { box-shadow: 0 0 0 2px #facc15 inset, 0 0 30px #facc1566; animation: in .5s, near 1.2s ease-in-out infinite; }
+  .goal.done { background: linear-gradient(135deg, rgba(245,158,11,.9), rgba(236,72,153,.9)); }
+  @keyframes flow { to { background-position: -200% 0; } }
+  @keyframes shine { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+  @keyframes near { 50% { transform: scale(1.025); } }
+  /* ---- vertical (TikTok, 1080x1920) ---- */
+  body.v #goals { left: 50%; transform: translateX(-50%); top: 36px; width: 1000px; flex-direction: row; gap: 14px; }
+  body.v .goal { flex: 1; }
+  body.v .goal .left { font-size: 30px; } body.v .goal .lab, body.v .goal .rw { font-size: 19px; }
+  body.v #poll { left: 50%; right: auto; transform: translateX(-50%); top: 330px; width: 900px; }
+  body.v #give { left: 50%; right: auto; transform: translateX(-50%); top: 330px; width: 760px; }
+  body.v #question { bottom: auto; top: 1080px; width: 980px; }
   #poll { right: 24px; top: 24px; width: 440px; }
   .opt { position: relative; border-radius: 10px; background: #ffffff14; margin: 6px 0; overflow: hidden; }
   .opt i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #7c3aed, #ec4899); opacity: .8; transition: width .6s ease; }
@@ -40,7 +65,8 @@
 <div id="question" class="card hidden"></div>
 <script src="common.js"></script>
 <script>
-  let S = null, I = null, rolling = false;
+  let S = null, I = null, G = [], rolling = false;
+  if (new URLSearchParams(location.search).get('v') === '1') document.body.classList.add('v');
   const $ = (id) => document.getElementById(id);
   function bar(label, cur, target, fmt) {
     const pct = Math.min(100, (cur / Math.max(1, target)) * 100);
@@ -49,12 +75,22 @@
   function render() {
     if (!S || !I) return;
     const show = S.interactive.showWidgets;
-    // metas
-    const g = $('goals'); const parts = [];
-    if (S.donations.goalShow && S.donations.enabled) parts.push(bar(S.donations.goalTitle, I.goal.current, S.donations.goalTarget, (n) => money(n, S.donations.currency)));
-    if (S.interactive.likesGoal > 0 && I.counters.likes > 0) parts.push(bar('❤️ Me gusta', I.counters.likes, S.interactive.likesGoal, (n) => n.toLocaleString('es')));
-    if (S.interactive.followsGoal > 0 && I.counters.follows > 0) parts.push(bar('➕ Seguidores nuevos', I.counters.follows, S.interactive.followsGoal, (n) => n));
-    g.innerHTML = parts.join(''); g.classList.toggle('hidden', !show || !parts.length);
+    // metas: se muestra lo que FALTA (empuja más que lo que hay), la recompensa y quién aportó lo último
+    const g = $('goals');
+    const fmt = (n, type) => type === 'money' ? money(n, S.donations.currency) : Math.round(n).toLocaleString('es');
+    const active = (G || []).slice(0, S.goals.maxShown || 2);
+    g.innerHTML = active.map((x) => {
+      const almost = x.pct >= 80 && x.pct < 100;
+      return `<div class="goal ${almost ? 'almost' : ''} ${x.justDone ? 'done' : ''}">
+        <div class="top"><span class="ic">${x.icon}</span><div><div class="lab">${esc(x.label)}${x.done ? ` · nivel ${x.done + 1}` : ''}</div>
+          <div class="left">${x.justDone ? '¡Conseguido! 🎉' : almost ? `¡Casi! Faltan <b>${fmt(x.left, x.type)}</b>` : `Faltan <b>${fmt(x.left, x.type)}</b>`}</div></div>
+          <div class="nums">${fmt(x.value, x.type)} / ${fmt(x.target, x.type)}</div></div>
+        <div class="bar"><i style="width:${x.pct}%"></i></div>
+        ${x.reward ? `<div class="rw">🎁 Si llegamos: <b>${esc(x.reward)}</b></div>` : ''}
+        ${S.goals.showContributor && x.last ? `<div class="last">💜 Gracias ${esc(x.last.user)}${x.type === 'likes' ? '' : ` (+${fmt(x.last.amount, x.type)})`}</div>` : ''}
+      </div>`;
+    }).join('');
+    g.classList.toggle('hidden', !show || !S.goals.show || !active.length);
     // encuesta
     const p = $('poll');
     if (show && I.poll) {
@@ -96,7 +132,8 @@
     step();
   }
   connectSocket((d) => {
-    if (d.kind === 'init') { S = d.settings; I = d.interactive; render(); }
+    if (d.kind === 'init') { S = d.settings; I = d.interactive; G = d.goals || []; render(); }
+    else if (d.kind === 'goals') { G = d.goals; render(); }
     else if (d.kind === 'settings') { S = d.settings; render(); }
     else if (d.kind === 'interactive') { I = d.data; render(); }
     else if (d.kind === 'giveaway-winner') roll(d.winner);

@@ -102,30 +102,8 @@ const SCHEMA = {
     { t: 'urls' },
     { t: 'buttons', adv: true, buttons: [['↺ Restablecer overlay', () => resetSection('overlay')]] },
   ] },
-  alertas: { icon: '🔔', title: 'Alertas y sonidos', fields: [
-    { h: 'Alertas en pantalla' },
-    { k: 'alerts.enabled', t: 'switch', label: 'Mostrar alertas animadas', big: true },
-    { k: 'alerts.follow', t: 'switch', label: 'Nuevos seguidores' },
-    { k: 'alerts.sub', t: 'switch', label: 'Suscripciones' },
-    { k: 'alerts.gift', t: 'switch', label: 'Regalos' },
-    { k: 'alerts.superchat', t: 'switch', label: 'Donaciones / Super Chats / bits' },
-    { k: 'alerts.raid', t: 'switch', label: 'Raids / hosts' },
-    { k: 'alerts.member', t: 'switch', label: 'Miembros / Super Fans' },
-    { k: 'alerts.other', t: 'switch', label: 'Otros (compartir…)', adv: true },
-    { k: 'alerts.duration', t: 'range', label: 'Duración', min: 2, max: 20, unit: ' s' },
-    { k: 'alerts.position', t: 'select', label: 'Posición', options: [['top', 'Arriba'], ['center', 'Centro'], ['bottom', 'Abajo']] },
-    { k: 'alerts.sound', t: 'sound', label: 'Sonido de alerta' },
-    { k: 'alerts.color1', t: 'color', label: 'Color 1', adv: true },
-    { k: 'alerts.color2', t: 'color', label: 'Color 2', adv: true },
-    { t: 'buttons', buttons: [['▶ Probar alerta', () => api('/api/alert-test')], ['▶ Probar donación grande', () => api('/api/alert-test', { big: true })]] },
-    { h: 'Sonidos' },
-    { k: 'sounds.output', t: 'select', label: 'Dónde suenan', options: [['obs', 'En el directo'], ['panel', 'Solo en este panel'], ['both', 'En los dos']] },
-    { k: 'sounds.volume', t: 'range', label: 'Volumen', min: 0, max: 100, unit: '%' },
-    { k: 'sounds.newMessage', t: 'sound', label: 'Cada mensaje nuevo' },
-    { k: 'sounds.event', t: 'sound', label: 'Eventos (si las alertas están apagadas)', adv: true },
-    { k: 'sounds.mention', t: 'sound', label: 'Cuando te mencionan (palabras destacadas)' },
-    { t: 'buttons', adv: true, buttons: [['📁 Añadir mis sonidos (.mp3)', () => api('/api/open-folder/sonidos')]] },
-  ] },
+  alertas: { icon: '🔔', title: 'Alertas', custom: 'renderAlerts' },
+  metas: { icon: '🎯', title: 'Metas', custom: 'renderGoals' },
   filtros: { icon: '🛡️', title: 'Filtros', fields: [
     { k: 'filters.highlightWords', t: 'textarea', label: 'Palabras destacadas (tu nombre, apodos…)', help: 'Los mensajes que las contengan se marcan en dorado y suenan.' },
     { k: 'filters.highlightFirst', t: 'switch', label: 'Marcar a quien escribe por primera vez' },
@@ -154,10 +132,7 @@ const SCHEMA = {
     { k: 'donations.enabled', t: 'switch', label: 'Contar donaciones y regalos', big: true },
     { k: 'donations.currency', t: 'select', label: 'Moneda', options: CURRENCIES },
     { t: 'donsummary' },
-    { h: 'Meta de donaciones' },
-    { k: 'donations.goalShow', t: 'switch', label: 'Mostrar barra de meta en el directo' },
-    { k: 'donations.goalTitle', t: 'text', label: 'Título de la meta' },
-    { k: 'donations.goalTarget', t: 'number', label: 'Cantidad a conseguir' },
+    { t: 'note', text: '🎯 Las metas del directo (me gusta, seguidores, regalos, diamantes…) se configuran en la pestaña Metas.' },
     { h: 'Avisos' },
     { k: 'donations.bigAmount', t: 'number', label: 'Donación "grande" a partir de', help: 'Las grandes tienen alerta especial y su propio sonido.' },
     { k: 'donations.bigSound', t: 'sound', label: 'Sonido de donación grande' },
@@ -314,7 +289,6 @@ function renderField(f) {
       const cur = state.settings.donations.currency;
       const pct = Math.min(100, (i.goal.current / Math.max(1, state.settings.donations.goalTarget)) * 100);
       el.innerHTML = `<div class="statgrid"><div><b>${money(i.donations.total, cur)}</b><span>en este directo</span></div><div><b>${i.donations.last.length}</b><span>últimas donaciones</span></div></div>
-        <div class="flabel" style="margin-top:8px">Meta: ${money(i.goal.current, cur)} de ${money(state.settings.donations.goalTarget, cur)}</div><div class="goalbar"><i style="width:${pct}%"></i></div>
         <h4>Top donadores</h4><ol class="ilist">${i.donations.top.map((d) => `<li>${platformLogo(d.platform)}${esc(d.user)}<b>${money(d.amount, cur)}</b></li>`).join('') || '<li class="muted">Aún nadie</li>'}</ol>
         <h4>Añadir donación a mano</h4>
         <div class="btnrow"><input id="dnUser" placeholder="Nombre" style="flex:1"><input id="dnAmount" type="number" min="0" step="any" placeholder="Cantidad" style="width:110px"><button class="btn ghost" id="dnAdd">Añadir</button></div>
@@ -634,6 +608,149 @@ function renderInteractive(body) {
     ]) adv.appendChild(renderField(f));
   }
   body.appendChild(adv);
+}
+
+// ---------- Pestaña Alertas ----------
+const ALERT_TYPES = [
+  { k: 'gift', ic: '🎁', name: 'Regalos', where: 'TikTok', test: 'giftNormal', vars: '{user} {count} {gift} {diamonds}', extra: { key: 'min', label: 'Desde', unit: '💎', min: 1, max: 1000 } },
+  { k: 'follow', ic: '❤️', name: 'Nuevos seguidores', where: 'TikTok, Kick', test: 'follow', vars: '{user}' },
+  { k: 'like', ic: '💗', name: 'Me gusta (cada cierto número)', where: 'TikTok', test: 'like', vars: '{total}', extra: { key: 'every', label: 'Cada', unit: 'me gusta', min: 100, max: 100000 } },
+  { k: 'share', ic: '↗️', name: 'Compartir el directo', where: 'TikTok', test: 'share', vars: '{user}' },
+  { k: 'member', ic: '💎', name: 'Super Fans / miembros', where: 'TikTok, YouTube', test: 'member', vars: '{user}' },
+  { k: 'first', ic: '👋', name: 'Bienvenida a quien escribe por primera vez', where: 'Todas', test: 'first', vars: '{user}' },
+  { k: 'sub', ic: '⭐', name: 'Suscripciones', where: 'Twitch, Kick', test: 'sub', vars: '{user}' },
+  { k: 'superchat', ic: '💰', name: 'Donaciones / Super Chat / bits', where: 'YouTube, Twitch, PayPal', test: 'superchat', vars: '{user} {amount} {message}' },
+  { k: 'raid', ic: '🚀', name: 'Raids', where: 'Twitch, Kick', test: 'raid', vars: '{user}' },
+];
+function soundSelect(value) {
+  const all = soundList ? [...soundList.builtin, ...soundList.custom] : ['ninguno', 'campana', 'ding', 'pop', 'moneda', 'fanfarria', 'burbuja', 'láser', 'caja registradora', 'aplausos'];
+  return `<select class="snd">${all.map((x) => `<option value="${esc(x)}" ${x === value ? 'selected' : ''}>${esc(x[0].toUpperCase() + x.slice(1))}</option>`).join('')}</select>`;
+}
+async function renderAlerts(body) {
+  if (!soundList) soundList = await (await fetch('/api/sounds')).json();
+  const a = state.settings.alerts, s = state.settings.sounds;
+  body.innerHTML = `
+    <div class="field big"><div class="flabel">Alertas en el directo<small>Salen en OBS (horizontal y vertical) con su sonido.</small></div>
+      <div class="ctrl"><label class="switch"><input type="checkbox" id="alOn" ${a.enabled ? 'checked' : ''}><span></span></label></div></div>
+    <h4>Tamaño según el valor</h4>
+    <div class="tiers">
+      <div class="tier"><b>Pequeño</b><small>Aviso discreto que no tapa el juego</small><span class="muted">menos de ${a.tierMedium} 💎</span></div>
+      <div class="tier mid"><b>Mediano</b><small>Alerta normal</small><label>desde <input type="number" id="tMed" min="1" value="${a.tierMedium}"> 💎</label></div>
+      <div class="tier big"><b>Grande</b><small>Más grande, más tiempo y confeti 🎉</small><label>desde <input type="number" id="tBig" min="1" value="${a.tierBig}"> 💎</label></div>
+    </div>
+    <p class="muted small">💡 Por qué funciona: quien regala mucho se siente especial al verse en grande, y el resto ve que cualquier apoyo se agradece. Las donaciones en dinero se convierten a 💎 para compararlas.</p>
+    <div class="btnrow"><button class="btn ghost small" data-t="gift">▶ Pequeño</button><button class="btn ghost small" data-t="giftNormal">▶ Mediano</button><button class="btn ghost small" data-t="giftBig">▶ Grande</button></div>
+    <h4>Qué avisa y cómo</h4>
+    <div id="alList">${ALERT_TYPES.map((t) => {
+      const c = a.types[t.k] || {};
+      return `<div class="altype ${c.on ? '' : 'off'}" data-k="${t.k}">
+        <div class="alhead"><span class="alic">${t.ic}</span><div><b>${t.name}</b><small class="muted">${t.where}</small></div>
+          <button class="btn ghost small" data-t="${t.test}">▶ Probar</button><label class="switch"><input type="checkbox" class="on" ${c.on ? 'checked' : ''}><span></span></label></div>
+        <div class="albody">
+          <label>Texto <input class="txt" value="${esc(c.text || '')}" spellcheck="false"><small class="muted">Puedes usar: ${t.vars}</small></label>
+          <div class="alrow"><label>Sonido ${soundSelect(c.sound)}</label><button class="btn icon small play" title="Escuchar">🔊</button>
+          ${t.extra ? `<label>${t.extra.label} <input type="number" class="ex" min="${t.extra.min}" max="${t.extra.max}" value="${esc(c[t.extra.key] ?? '')}"> ${t.extra.unit}</label>` : ''}</div>
+        </div></div>`;
+    }).join('')}</div>
+    <details class="fold"><summary>Más opciones</summary>
+      <div id="alMore"></div>
+    </details>`;
+  const more = body.querySelector('#alMore');
+  for (const f of [
+    { k: 'alerts.duration', t: 'range', label: 'Duración de las alertas', min: 2, max: 20, unit: ' s' },
+    { k: 'alerts.miniSeconds', t: 'range', label: 'Duración de los avisos pequeños', min: 2, max: 12, unit: ' s' },
+    { k: 'alerts.position', t: 'select', label: 'Posición', options: [['top', 'Arriba'], ['center', 'Centro'], ['bottom', 'Abajo']] },
+    { k: 'alerts.confetti', t: 'switch', label: 'Confeti en las alertas grandes' },
+    { k: 'alerts.color1', t: 'color', label: 'Color 1' },
+    { k: 'alerts.color2', t: 'color', label: 'Color 2' },
+    { k: 'donations.bigSound', t: 'sound', label: 'Sonido de las alertas grandes' },
+    { k: 'sounds.output', t: 'select', label: 'Dónde suenan', options: [['obs', 'En el directo'], ['panel', 'Solo en este panel'], ['both', 'En los dos']] },
+    { k: 'sounds.volume', t: 'range', label: 'Volumen', min: 0, max: 100, unit: '%' },
+    { k: 'sounds.newMessage', t: 'sound', label: 'Sonido en cada mensaje del chat' },
+    { k: 'sounds.mention', t: 'sound', label: 'Sonido cuando te mencionan' },
+    { t: 'buttons', buttons: [['📁 Añadir mis sonidos (.mp3)', () => api('/api/open-folder/sonidos')]] },
+  ]) more.appendChild(renderField(f));
+  body.querySelector('#alOn').onchange = (e) => saveSetting('alerts.enabled', e.target.checked);
+  body.querySelector('#tMed').onchange = (e) => saveSetting('alerts.tierMedium', Math.max(1, Number(e.target.value) || 1));
+  body.querySelector('#tBig').onchange = (e) => saveSetting('alerts.tierBig', Math.max(1, Number(e.target.value) || 1));
+  body.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => api('/api/alert-test', { type: b.dataset.t }));
+  body.querySelectorAll('.altype').forEach((el) => {
+    const k = el.dataset.k, t = ALERT_TYPES.find((x) => x.k === k);
+    el.querySelector('.on').onchange = (e) => { saveSetting(`alerts.types.${k}.on`, e.target.checked); el.classList.toggle('off', !e.target.checked); };
+    el.querySelector('.txt').oninput = (e) => saveSetting(`alerts.types.${k}.text`, e.target.value);
+    el.querySelector('.snd').onchange = (e) => { saveSetting(`alerts.types.${k}.sound`, e.target.value); Sounds.unlock(); Sounds.play(e.target.value, state.settings.sounds.volume); };
+    el.querySelector('.play').onclick = () => { Sounds.unlock(); Sounds.play(el.querySelector('.snd').value, state.settings.sounds.volume); };
+    const ex = el.querySelector('.ex'); if (ex) ex.onchange = () => saveSetting(`alerts.types.${k}.${t.extra.key}`, Math.max(t.extra.min, Number(ex.value) || t.extra.min));
+  });
+}
+
+// ---------- Pestaña Metas ----------
+const GOAL_TEMPLATES = [
+  { type: 'likes', target: 500, reward: 'Sorteo entre el chat', auto: 'x2' },
+  { type: 'follows', target: 20, reward: 'Partida con seguidores', auto: 'plus' },
+  { type: 'gift', gift: 'Rosa', target: 30, reward: 'Leo vuestros mensajes en voz alta', auto: 'plus' },
+  { type: 'diamonds', target: 1000, reward: 'Reto que elija el chat', auto: 'x2' },
+  { type: 'shares', target: 10, reward: 'Saludo a cada uno', auto: 'plus' },
+  { type: 'members', target: 5, reward: 'Directo extra esta semana', auto: 'plus' },
+];
+const AUTO_TXT = { x2: 'Doblarla (se pone más difícil)', plus: 'Repetirla (misma cantidad otra vez)', none: 'Terminar' };
+let goalsDraft = null;
+function saveGoals() {
+  clearTimeout(saveGoals.t);
+  saveGoals.t = setTimeout(() => api('/api/goals/save', { list: goalsDraft }), 400);
+}
+function renderGoals(body) {
+  const types = state.goalTypes || {};
+  goalsDraft = structuredClone(state.settings.goals.list || []);
+  const live = Object.fromEntries((state.goals || []).map((g) => [g.id, g]));
+  const fmt = (n, t) => t === 'money' ? money(n, state.settings.donations.currency) : Math.round(n).toLocaleString('es');
+  body.innerHTML = `
+    <div class="callout">🎯 <b>Metas del directo:</b> en vez de dinero, cuentan cosas que tu público puede hacer (me gusta, seguir, regalar, compartir…). En el directo se ve <b>cuánto falta</b>, la <b>recompensa</b> y <b>quién acaba de aportar</b>. Al cumplirla sale confeti y empieza la siguiente.</div>
+    <div class="goallist">${goalsDraft.map((g, i) => {
+      const L = live[g.id], t = types[g.type] || {};
+      return `<div class="goalcard ${g.on === false ? 'off' : ''}" data-i="${i}">
+        <div class="gchead"><span class="alic">${t.icon || '🎯'}</span>
+          <select class="gtype">${Object.entries(types).map(([k, v]) => `<option value="${k}" ${k === g.type ? 'selected' : ''}>${v.icon} ${v.label}</option>`).join('')}</select>
+          <label class="switch" title="Activa"><input type="checkbox" class="gon" ${g.on !== false ? 'checked' : ''}><span></span></label>
+          <button class="btn icon small gdel" title="Quitar meta">🗑</button></div>
+        ${L ? `<div class="gprog"><div class="goalbar"><i style="width:${L.pct}%"></i></div><small>${fmt(L.value, g.type)} / ${fmt(L.target, g.type)}${L.done ? ` · cumplida ${L.done} ${L.done === 1 ? 'vez' : 'veces'}` : ''} · faltan ${fmt(L.left, g.type)}</small>
+          <span class="gbtns"><button class="btn ghost small gplus" title="Sumar a mano">+1</button><button class="btn ghost small greset" title="Empezar de cero">↺</button></span></div>` : ''}
+        <div class="gfields">
+          ${g.type === 'gift' ? `<label>Nombre del regalo <input class="ggift" value="${esc(g.gift || '')}" placeholder="Rosa, León, Perfume…"></label>` : ''}
+          <label>Meta <input type="number" class="gtarget" min="1" value="${g.target}"> ${esc(g.type === 'gift' ? (g.gift || 'regalos') : t.unit || '')}</label>
+          <label class="wide">🎁 Recompensa <input class="greward" value="${esc(g.reward || '')}" placeholder="¿Qué pasa si llegáis? Ej: sorteo, reto, partida…"></label>
+          <label>Al cumplirla <select class="gauto">${Object.entries(AUTO_TXT).map(([k, v]) => `<option value="${k}" ${k === (g.auto || 'x2') ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        </div></div>`;
+    }).join('') || '<p class="muted">No tienes metas. Añade una de las plantillas de abajo.</p>'}</div>
+    <h4>➕ Añadir meta</h4>
+    <div class="tiles">${GOAL_TEMPLATES.map((t, i) => `<button class="tile" data-tpl="${i}" style="--pc:#ec4899"><span style="font-size:28px">${types[t.type]?.icon || '🎯'}</span><b>${t.target.toLocaleString('es')} ${t.type === 'gift' ? t.gift + 's' : (types[t.type]?.unit || '')}</b><small>${esc(t.reward)}</small></button>`).join('')}</div>
+    <h4>En pantalla</h4><div id="gMore"></div>
+    <p class="muted small">💡 Consejos: empieza con metas fáciles de cumplir pronto (la primera "victoria" engancha), di la recompensa en voz alta de vez en cuando y agradece por su nombre a quien aporta. Con "Doblarla" siempre hay un siguiente reto.</p>`;
+  const more = body.querySelector('#gMore');
+  for (const f of [
+    { k: 'goals.show', t: 'switch', label: 'Mostrar las metas en el directo' },
+    { k: 'goals.maxShown', t: 'range', label: 'Metas a la vez en pantalla', min: 1, max: 3 },
+    { k: 'goals.showContributor', t: 'switch', label: 'Dar las gracias a quien acaba de aportar' },
+    { k: 'goals.celebrate', t: 'switch', label: 'Celebrar con confeti y fanfarria al cumplirla' },
+  ]) more.appendChild(renderField(f));
+  body.querySelectorAll('.goalcard').forEach((el) => {
+    const i = Number(el.dataset.i), g = goalsDraft[i];
+    const upd = (k, v, rerender) => { g[k] = v; saveGoals(); if (rerender) setTimeout(() => renderGoals(body), 450); };
+    el.querySelector('.gtype').onchange = (e) => upd('type', e.target.value, true);
+    el.querySelector('.gon').onchange = (e) => { upd('on', e.target.checked); el.classList.toggle('off', !e.target.checked); };
+    el.querySelector('.gtarget').onchange = (e) => upd('target', Math.max(1, Number(e.target.value) || 1));
+    el.querySelector('.greward').oninput = (e) => upd('reward', e.target.value);
+    el.querySelector('.gauto').onchange = (e) => upd('auto', e.target.value);
+    el.querySelector('.ggift')?.addEventListener('input', (e) => upd('gift', e.target.value));
+    el.querySelector('.gdel').onclick = () => { if (confirm('¿Quitar esta meta?')) { goalsDraft.splice(i, 1); saveGoals(); setTimeout(() => renderGoals(body), 450); } };
+    el.querySelector('.gplus')?.addEventListener('click', () => api('/api/goals/adjust', { id: g.id, delta: 1 }));
+    el.querySelector('.greset')?.addEventListener('click', () => confirm('¿Empezar esta meta de cero?') && api('/api/goals/reset', { id: g.id }));
+  });
+  body.querySelectorAll('[data-tpl]').forEach((b) => b.onclick = () => {
+    const t = GOAL_TEMPLATES[b.dataset.tpl];
+    goalsDraft.push({ ...t, id: `g-${Date.now().toString(36)}`, on: true });
+    saveGoals(); toast('✓ Meta añadida'); setTimeout(() => renderGoals(body), 450);
+  });
 }
 
 // ---------- Pestaña Dispositivos ----------

@@ -94,11 +94,24 @@
     const logo = o.showIcons === false ? '' : platformLogo(m.platform, o.logoStyle || 'badge');
     const time = o.showTime ? `<span class="tm">${new Date(m.time).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}</span>` : '';
     el.innerHTML = `<span class="p">${logo}</span>${o.showAvatars && m.avatar ? `<img class="av" src="${esc(m.avatar)}" referrerpolicy="no-referrer">` : ''}<div class="b"><span class="u" style="color:${nameColor}">${esc(m.user)}</span>${time}<span class="t">${m.giftImage ? `<img class="gi" src="${esc(m.giftImage)}" referrerpolicy="no-referrer">` : ''}${esc(text)}${m.donationMessage ? ` — “${esc(m.donationMessage)}”` : ''}</span></div>`;
+    el.dataset.t = Date.now();
     list.appendChild(el);
     const max = vertical ? o.verticalMax : o.max;
     while (list.children.length > max) list.firstChild.remove();
-    if (o.fade > 0) setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 700); }, o.fade * 1000);
   }
+  // Los mensajes se quitan según su hora (no solo con temporizadores): OBS frena los temporizadores
+  // de las fuentes que no están en pantalla, y así nunca se quedan mensajes viejos colgados.
+  function sweep() {
+    if (!o || !(o.fade > 0)) return;
+    const now = Date.now();
+    for (const el of [...list.children]) {
+      const age = now - Number(el.dataset.t || now);
+      if (age > o.fade * 1000 + 800) el.remove();
+      else if (age > o.fade * 1000 && !el.classList.contains('out')) el.classList.add('out');
+    }
+  }
+  setInterval(sweep, 500);
+  document.addEventListener('visibilitychange', sweep);
   function highlight(m) {
     if (!m) { hl.classList.remove('show'); return; }
     const info = PLATFORM_INFO[m.platform];
