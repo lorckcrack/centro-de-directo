@@ -33,7 +33,7 @@
   .anim-slide { animation: slide .3s ease-out; } .anim-fade { animation: fade .4s ease-out; } .anim-pop { animation: pop .3s cubic-bezier(.3,1.6,.6,1); }
   .out { opacity: 0; transform: translateX(-20px); transition: opacity .6s, transform .6s; }
   #hl { position: absolute; left: 10px; right: 10px; top: 10px; padding: .6em .8em; border-radius: 16px; display: none;
-    background: linear-gradient(135deg, rgba(124,58,237,.94), rgba(236,72,153,.94)); box-shadow: 0 8px 30px #0009; animation: pop .35s ease-out; color: #fff; }
+    background: linear-gradient(135deg, var(--c2, #2b59ff), var(--c1, #00d4ff)); box-shadow: 0 8px 30px #0009; animation: pop .35s ease-out; color: #fff; }
   #hl.show { display: block; }
   #hl .hu { display: flex; gap: 8px; align-items: center; font-size: .8em; opacity: .95; }
   #hl .ht { font-size: 1.15em; margin-top: 4px; overflow-wrap: anywhere; }
@@ -56,6 +56,7 @@
   function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a / 100})`; }
   function apply(s) {
     o = s.overlay;
+    document.body.style.setProperty('--c1', s.branding.color1); document.body.style.setProperty('--c2', s.branding.color2);
     const b = document.body.style;
     b.setProperty('--fs', (vertical ? o.verticalFontSize : o.fontSize) + 'px');
     b.setProperty('--font', `"${o.font}"`);

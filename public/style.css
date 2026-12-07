@@ -374,3 +374,12 @@ body.dock #search { min-width: 90px; }
 .deeplink small { color: var(--muted); }
 .deeplink:hover span:nth-child(2) { color: var(--accent); }
 @media (max-width: 620px) { .apps { grid-template-columns: repeat(3, 1fr); } .appicon { width: 54px; height: 54px; font-size: 26px; } }
+/* paletas y frases */
+.pals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pal { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.pal i { width: 28px; height: 28px; border-radius: 8px; flex: none; box-shadow: 0 0 12px #0006; }
+.pal.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
+.pal span { font-size: 13px; font-weight: 600; }
+.chips-wrap { flex-wrap: wrap; gap: 6px; }
+.chipbtn { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 5px 12px; font-size: 13px; }
+.chipbtn:hover { border-color: var(--accent); color: var(--accent); }

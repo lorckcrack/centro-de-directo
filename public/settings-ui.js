@@ -20,7 +20,9 @@ const SCHEMA = {
     { k: 'branding.name', t: 'text', label: 'Tu nombre de streamer', help: 'Se usa si no subes un logo.' },
     { t: 'brandimg', kind: 'logo', label: 'Logo (nombre)', help: 'Sale grande en las pantallas de inicio, pausa y fin. Si tiene fondo negro, se quita solo.' },
     { t: 'brandimg', kind: 'icono', label: 'Icono / inicial', help: 'Sale en la cabecera del panel y como marca de agua en el directo.' },
-    { k: 'branding.tagline', t: 'text', label: 'Frase debajo (opcional)', help: 'Ej: "Juegos de móvil todos los días"' },
+    { t: 'palette', label: 'Colores de tu marca', help: 'Se usan en las pantallas, alertas, metas y el chat del directo.' },
+    { k: 'branding.tagline', t: 'text', label: 'Tu frase', help: 'Sale en las pantallas de inicio, pausa y fin.' },
+    { t: 'taglines' },
     { k: 'branding.socials', t: 'textarea', label: 'Tus redes (una por línea)', help: 'Ej: TikTok @tuusuario' },
     { k: 'branding.countdown', t: 'range', label: 'Cuenta atrás en "Empezamos en breve"', min: 0, max: 30, unit: ' min', help: '0 = sin cuenta atrás. Empieza al mostrar la escena.' },
     { k: 'branding.showChat', t: 'switch', label: 'Mostrar el chat en las pantallas de inicio y pausa' },
@@ -387,6 +389,27 @@ function renderField(f) {
         renderPlatforms();
       });
       return row(f.label, c, f.help, 'wide');
+    }
+    case 'palette': {
+      const PAL = [['Azul eléctrico', '#00d4ff', '#2b59ff'], ['Rojo fuego', '#ff4d4d', '#b91c1c'], ['Verde tóxico', '#39ff88', '#0f9d58'],
+        ['Dorado', '#ffd166', '#f59e0b'], ['Morado neón', '#c084fc', '#6366f1'], ['Blanco y acero', '#e5e7eb', '#64748b']];
+      const cur = state.settings.branding;
+      const c = mk(PAL.map(([n, a, b]) => `<button class="pal ${cur.color1 === a && cur.color2 === b ? 'on' : ''}" data-a="${a}" data-b="${b}" title="${n}"><i style="background:linear-gradient(135deg,${b},${a})"></i><span>${n}</span></button>`).join(''));
+      c.classList.add('pals');
+      c.querySelectorAll('.pal').forEach((p) => p.onclick = async () => {
+        const a = p.dataset.a, b = p.dataset.b;
+        await api('/api/settings', { 'branding.color1': a, 'branding.color2': b, 'alerts.color1': b, 'alerts.color2': a, 'ui.accent': a });
+        Object.assign(state.settings.branding, { color1: a, color2: b }); state.settings.ui.accent = a; applySettings(); renderDrawer();
+        toast('🎨 Colores aplicados en el panel y en el directo');
+      });
+      return row(f.label, c, f.help, 'wide');
+    }
+    case 'taglines': {
+      const IDEAS = ['Aquí se juega para ganar', 'Jugadas épicas en directo', 'Juega. Gana. Repite.', 'Modo competitivo activado', 'Sin miedo, a por la victoria', 'Rankeds, risas y buenas jugadas'];
+      const c = mk(`<span class="muted small">Ideas:</span>${IDEAS.map((t) => `<button class="chipbtn" data-t="${esc(t)}">${esc(t)}</button>`).join('')}`);
+      c.classList.add('chips-wrap');
+      c.querySelectorAll('.chipbtn').forEach((b) => b.onclick = () => { saveSetting('branding.tagline', b.dataset.t); renderDrawer(); toast('Frase cambiada'); });
+      const el = document.createElement('div'); el.className = 'field wide'; el.appendChild(c); return el;
     }
     case 'brandimg': {
       const cur = state.settings.branding[f.kind === 'logo' ? 'logo' : 'icon'];
