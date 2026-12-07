@@ -64,6 +64,10 @@ kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 4
 .sidebar h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0 0 8px; }
 .sidebar h3 small { text-transform: none; letter-spacing: 0; opacity: .7; }
 .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.brandprev { min-width: 120px; height: 56px; display: grid; place-items: center; border-radius: 10px; padding: 4px 10px;
+  background: linear-gradient(135deg, #7c3aed, #ec4899); }
+.brandprev img { max-height: 48px; max-width: 220px; }
+.brand .logo img { width: 100%; height: 100%; object-fit: contain; padding: 4px; }
 .phone { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 11px; padding: 8px 10px; font-size: 13px; }
 .phone .ok { color: var(--ok); } .phone .warn { color: #fbbf24; } .phone a { color: var(--accent); }
 .totals .clickable { cursor: pointer; } .totals .clickable:hover { border-color: var(--accent); }
@@ -102,6 +106,8 @@ kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 4
 .prow { display: flex; gap: 6px; }
 .prow input { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; outline: none; }
 .prow input:focus { border-color: var(--pc); }
+.pclear { background: transparent; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); padding: 0 8px; }
+.pclear:hover { color: var(--bad); border-color: var(--bad); }
 .pbtn { background: var(--pc); border: 0; border-radius: 8px; padding: 0 10px; font-weight: 600; color: #fff; white-space: nowrap; }
 .pcard[data-p="kick"] .pbtn { color: #000; }
 .pcard:not([data-state="off"]) .pbtn { background: transparent; color: var(--muted); border: 1px solid var(--line); }

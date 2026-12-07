@@ -20,6 +20,10 @@
     background: linear-gradient(90deg, #fff, color-mix(in srgb, var(--c2) 60%, #fff), #fff); background-size: 200% 100%; -webkit-background-clip: text; color: transparent;
     filter: drop-shadow(0 6px 30px color-mix(in srgb, var(--c1) 70%, transparent)); animation: shine 5s linear infinite; }
   body.v .name { font-size: 22vmin; }
+  .name.has-logo { background: none; animation: none; filter: drop-shadow(0 0 24px color-mix(in srgb, var(--c2) 70%, transparent)) drop-shadow(0 6px 30px color-mix(in srgb, var(--c1) 80%, transparent)); }
+  .name.has-logo img { display: block; width: 46vw; height: auto; max-height: 30vh; object-fit: contain; animation: breathe 6s ease-in-out infinite; }
+  body.v .name.has-logo img { width: 86vw; max-height: 18vh; }
+  @keyframes breathe { 50% { transform: scale(1.04); } }
   body.v .status { font-size: 4.4vmin; letter-spacing: .14em; }
   .status { font-size: 5vmin; font-weight: 800; letter-spacing: .25em; padding: .4em 1.2em; border-radius: 999px;
     background: linear-gradient(90deg, var(--c1), var(--c2)); box-shadow: 0 10px 40px color-mix(in srgb, var(--c2) 50%, transparent); }
@@ -62,8 +66,9 @@
     B = s.branding;
     document.body.style.setProperty('--c1', B.color1);
     document.body.style.setProperty('--c2', B.color2);
-    $('name').textContent = B.name || '';
-    $('name').hidden = !B.name;
+    if (B.logo) { $('name').innerHTML = `<img src="${esc(B.logo)}" alt="${esc(B.name)}">`; $('name').classList.add('has-logo'); }
+    else { $('name').textContent = B.name || ''; $('name').classList.remove('has-logo'); }
+    $('name').hidden = !B.name && !B.logo;
     const text = { inicio: B.startText, pausa: B.pauseText, fin: B.endText }[tipo] || '';
     $('status').innerHTML = `${tipo !== 'fin' ? '<span class="dot"></span>' : ''}${esc(text)}`;
     $('tagline').textContent = B.tagline || '';

@@ -43,6 +43,15 @@ function applySettings() {
   document.body.classList.toggle('no-picon', !s.ui.showPlatformIcon);
   document.body.classList.toggle('no-anim', !s.ui.animate);
   Voice.setMax(s.tts.maxQueue);
+  // tu icono en la cabecera y en la pestaña/ventana
+  const icon = s.branding?.icon;
+  const logoBox = document.querySelector('.brand .logo');
+  if (logoBox && logoBox.dataset.src !== (icon || '')) {
+    logoBox.dataset.src = icon || '';
+    logoBox.innerHTML = icon ? `<img src="${esc(icon)}" alt="">` : '💬';
+    const fav = document.querySelector('link[rel=icon]'); if (fav) fav.href = icon || 'icono.png';
+  }
+  if (s.branding?.name) document.querySelector('.brand h1').textContent = `${s.branding.name} · Centro de Directo`;
   const on = s.tts.enabled;
   $('#btnTts').textContent = on ? '🔊' : '🔇';
   $('#btnTts').classList.toggle('active', on);
@@ -63,7 +72,7 @@ function buildPlatforms() {
   $('#platforms').innerHTML = list.map((p) => [p, PLATFORM_INFO[p]]).map(([p, info]) => `
     <div class="pcard" data-p="${p}" style="--pc:${info.color}">
       <div class="phead">${platformLogo(p, 'badge')}<b>${info.name}</b>${p === 'facebook' ? '<a href="#" class="ptoken" title="Facebook necesita un token">🔑</a>' : ''}<span class="pviewers"></span><span class="pdot"></span></div>
-      <form class="prow"><input name="v" placeholder="${PLACEHOLDERS[p]}" autocomplete="off" spellcheck="false"><button type="submit" class="pbtn">Conectar</button></form>
+      <form class="prow"><input name="v" placeholder="${PLACEHOLDERS[p]}" autocomplete="off" spellcheck="false"><button type="button" class="pclear" title="Olvidar este canal">✕</button><button type="submit" class="pbtn">Conectar</button></form>
       <div class="pdetail"></div>
     </div>`).join('');
   document.querySelector('.ptoken')?.addEventListener('click', (e) => { e.preventDefault(); openDrawer('plataformas'); });
@@ -71,6 +80,16 @@ function buildPlatforms() {
     const p = card.dataset.p;
     const input = card.querySelector('input');
     input.addEventListener('input', renderPlatforms);
+    // se guarda solo al salir de la casilla (así borrar un canal no depende de pulsar el botón)
+    const saveChannel = async (value) => {
+      if (value === (state.settings.channels[p] || '')) return;
+      state.settings.channels[p] = value;
+      await api('/api/settings', { [`channels.${p}`]: value });
+      toast(value ? `Guardado: ${PLATFORM_INFO[p].name} → ${value}` : `${PLATFORM_INFO[p].name} olvidado`);
+      renderPlatforms(); renderChecklist();
+    };
+    input.addEventListener('change', () => saveChannel(input.value.trim()));
+    card.querySelector('.pclear').addEventListener('click', () => { input.value = ''; saveChannel(''); });
     card.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const value = input.value.trim();
@@ -95,6 +114,7 @@ function renderPlatforms() {
     card.querySelector('.pdetail').textContent = st.state === 'off' && !st.detail ? '' : `${STATE_TEXT[st.state]}${st.detail ? ' · ' + st.detail : ''}`;
     const same = input.value.trim() === (state.settings.channels[p] || '');
     card.querySelector('.pbtn').textContent = st.state !== 'off' && same ? 'Desconectar' : 'Conectar';
+    card.querySelector('.pclear').hidden = !input.value && !state.settings.channels[p];
     const v = state.stats?.platforms?.[p]?.viewers;
     card.querySelector('.pviewers').textContent = v != null ? `👁 ${v.toLocaleString('es')}` : '';
     if (v != null && st.state === 'on') { viewers += v; any = true; }

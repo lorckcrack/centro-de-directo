@@ -8,6 +8,9 @@ destinos.json
 registros/
 .npmrc
 
+# logos propios de cada usuario
+marca/
+
 # sonidos propios de cada usuario
 sonidos/*
 !sonidos/.gitkeep

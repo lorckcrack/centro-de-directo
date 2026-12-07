@@ -26,11 +26,15 @@ const ALL = [...PLATFORMS, 'externo'];
 const { settings, save } = loadSettings(__dirname);
 
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '15mb' })); // grande para poder subir logos
 app.use(express.static(path.join(__dirname, 'public')));
 const soundsDir = path.join(__dirname, 'sonidos');
 fs.mkdirSync(soundsDir, { recursive: true });
 app.use('/sonidos', express.static(soundsDir));
+// logos propios de cada usuario (carpeta "marca", fuera de git)
+const brandDir = path.join(__dirname, 'marca');
+fs.mkdirSync(brandDir, { recursive: true });
+app.use('/marca', express.static(brandDir, { maxAge: 0 }));
 for (const page of ['overlay', 'alerts', 'audio', 'widgets', 'pantalla']) app.get(`/${page}`, (_q, r) => r.sendFile(path.join(__dirname, 'public', `${page}.html`)));
 
 const server = http.createServer(app);
@@ -255,6 +259,22 @@ app.post('/api/open-folder/:which', wrap(async (req, res) => {
   const { spawn } = await import('node:child_process');
   spawn('explorer.exe', [d], { detached: true, stdio: 'ignore' }).unref();
   ok(res);
+}));
+
+// subir logo (llega como PNG en base64, ya procesado en el navegador)
+app.post('/api/brand/:kind', wrap(async (req, res) => {
+  const kind = req.params.kind;
+  if (!['logo', 'icono'].includes(kind)) throw new Error('?');
+  const key = kind === 'logo' ? 'logo' : 'icon';
+  if (!req.body?.dataUrl) { // quitar
+    try { fs.unlinkSync(path.join(brandDir, `${kind}.png`)); } catch {}
+    settings.branding[key] = ''; save(); broadcast({ kind: 'settings', settings }); return ok(res);
+  }
+  const m = String(req.body.dataUrl).match(/^data:image\/png;base64,(.+)$/);
+  if (!m) throw new Error('La imagen debe llegar en PNG');
+  fs.writeFileSync(path.join(brandDir, `${kind}.png`), Buffer.from(m[1], 'base64'));
+  settings.branding[key] = `/marca/${kind}.png?v=${Date.now()}`;
+  save(); broadcast({ kind: 'settings', settings }); ok(res);
 }));
 
 // interactivo

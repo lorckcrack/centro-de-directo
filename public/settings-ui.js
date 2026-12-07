@@ -17,7 +17,9 @@ const SCHEMA = {
     { k: 'ui.animate', t: 'switch', label: 'Animaciones', adv: true },
     { k: 'ui.maxMessages', t: 'range', label: 'Mensajes guardados en pantalla', min: 100, max: 2000, step: 100, adv: true },
     { h: 'Tu marca (pantallas de inicio, pausa y fin)' },
-    { k: 'branding.name', t: 'text', label: 'Tu nombre de streamer' },
+    { k: 'branding.name', t: 'text', label: 'Tu nombre de streamer', help: 'Se usa si no subes un logo.' },
+    { t: 'brandimg', kind: 'logo', label: 'Logo (nombre)', help: 'Sale grande en las pantallas de inicio, pausa y fin. Si tiene fondo negro, se quita solo.' },
+    { t: 'brandimg', kind: 'icono', label: 'Icono / inicial', help: 'Sale en la cabecera del panel y como marca de agua en el directo.' },
     { k: 'branding.tagline', t: 'text', label: 'Frase debajo (opcional)', help: 'Ej: "Juegos de móvil todos los días"' },
     { k: 'branding.socials', t: 'textarea', label: 'Tus redes (una por línea)', help: 'Ej: TikTok @tuusuario' },
     { k: 'branding.countdown', t: 'range', label: 'Cuenta atrás en "Empezamos en breve"', min: 0, max: 30, unit: ' min', help: '0 = sin cuenta atrás. Empieza al mostrar la escena.' },
@@ -350,6 +352,23 @@ function renderField(f) {
       });
       return row(f.label, c, f.help, 'wide');
     }
+    case 'brandimg': {
+      const cur = state.settings.branding[f.kind === 'logo' ? 'logo' : 'icon'];
+      const c = mk(`<div class="brandprev">${cur ? `<img src="${esc(cur)}" alt="">` : '<span class="muted">Sin imagen</span>'}</div>
+        <label class="btn ghost small" style="cursor:pointer">📁 Subir<input type="file" accept="image/*" hidden></label>
+        <label class="small muted" title="Convierte el fondo negro en transparente"><input type="checkbox" checked> quitar fondo negro</label>
+        ${cur ? '<button class="btn ghost small">Quitar</button>' : ''}`);
+      const [file, black] = c.querySelectorAll('input');
+      file.onchange = async () => {
+        try {
+          const dataUrl = await processLogo(file.files[0], black.checked);
+          const r = await api(`/api/brand/${f.kind}`, { dataUrl });
+          if (r?.ok) toast('✓ Imagen guardada');
+        } catch (e) { toast('⚠ ' + e.message); }
+      };
+      c.querySelector('button')?.addEventListener('click', () => api(`/api/brand/${f.kind}`, {}));
+      return row(f.label, c, f.help, 'wide');
+    }
     case 'voice': return voiceField(f, v);
     case 'sound': {
       const c = mk(`<select></select><button class="btn icon small" title="Escuchar">▶</button>`);
@@ -471,6 +490,43 @@ async function renderTargets(body) {
       renderTargets(body); renderChecklist();
     } catch (e) { toast('⚠ ' + e.message); btn.disabled = false; btn.textContent = '💾 Guardar y aplicar en OBS'; }
   };
+}
+
+// Prepara un logo: opcionalmente quita el fondo negro (lo blanco queda opaco), recorta los bordes vacíos y limita el tamaño
+function processLogo(file, removeBlack) {
+  return new Promise((resolve, reject) => {
+    if (!file) return reject(new Error('No elegiste imagen'));
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 2000 / Math.max(img.width, img.height));
+      const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const ctx = cv.getContext('2d'); ctx.drawImage(img, 0, 0, w, h);
+      const d = ctx.getImageData(0, 0, w, h); const p = d.data;
+      let minX = w, minY = h, maxX = 0, maxY = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        if (removeBlack) {
+          const l = Math.max(p[i], p[i + 1], p[i + 2]);
+          const a = l < 40 ? 0 : Math.min(255, ((l - 40) * 255) / 200);
+          // conserva el color original, pero con transparencia según el brillo
+          const k = l ? 255 / l : 0;
+          p[i] = Math.min(255, p[i] * k); p[i + 1] = Math.min(255, p[i + 1] * k); p[i + 2] = Math.min(255, p[i + 2] * k);
+          p[i + 3] = Math.min(p[i + 3], a);
+        }
+        if (p[i + 3] > 20) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+      }
+      ctx.putImageData(d, 0, 0);
+      if (maxX <= minX) return reject(new Error('La imagen quedó vacía (¿es un logo negro sobre fondo negro?). Prueba sin "quitar fondo negro".'));
+      const pad = 10, cx = Math.max(0, minX - pad), cy = Math.max(0, minY - pad);
+      const cw = Math.min(w, maxX + pad) - cx, ch = Math.min(h, maxY + pad) - cy;
+      const out = document.createElement('canvas'); out.width = cw; out.height = ch;
+      out.getContext('2d').drawImage(cv, cx, cy, cw, ch, 0, 0, cw, ch);
+      resolve(out.toDataURL('image/png'));
+    };
+    img.onerror = () => reject(new Error('No se pudo leer la imagen'));
+    img.src = URL.createObjectURL(file);
+  });
 }
 
 function importSettings() {
