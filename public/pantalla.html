@@ -59,7 +59,8 @@
   const tipo = q.get('tipo') || 'inicio';
   if (q.get('v') === '1') document.body.classList.add('v');
   // tipo=fondo: solo el fondo animado (para poner detrás de la pantalla del móvil o de la cámara)
-  if (tipo === 'fondo') { document.querySelector('.content').hidden = true; document.getElementById('chat').hidden = true; }
+  // (se usa display:none porque el estilo "display:flex" anula el atributo hidden)
+  if (tipo === 'fondo') { document.querySelector('.content').style.display = 'none'; document.getElementById('chat').style.display = 'none'; }
   let B = null, endAt = null, timer = null;
   const $ = (id) => document.getElementById(id);
   function apply(s) {
@@ -73,7 +74,7 @@
     $('status').innerHTML = `${tipo !== 'fin' ? '<span class="dot"></span>' : ''}${esc(text)}`;
     $('tagline').textContent = B.tagline || '';
     $('socials').innerHTML = String(B.socials || '').split(/\r?\n|,/).map((x) => x.trim()).filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('');
-    $('chat').hidden = !B.showChat || tipo === 'fin' || tipo === 'fondo';
+    $('chat').style.display = (!B.showChat || tipo === 'fin' || tipo === 'fondo') ? 'none' : '';
     if (tipo === 'inicio' && B.countdown > 0) {
       // la cuenta atrás empieza cuando la escena se muestra (OBS recarga la página al activarla)
       if (!endAt) endAt = Date.now() + B.countdown * 60000;

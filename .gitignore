@@ -7,6 +7,7 @@ config.json
 destinos.json
 perfiles/
 progreso-metas.json
+vertical-layout.json
 registros/
 .npmrc
 
