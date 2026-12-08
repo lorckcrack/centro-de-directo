@@ -2,7 +2,7 @@
 // para NO tapar la cámara ni el juego. Se elige según la escena activa en OBS.
 // Cada zona: x, y (arriba-izquierda), w (ancho). "bottom" = anclada por abajo.
 const LAYOUTS = {
-  // juego a pantalla completa · columna derecha: cámara (20-256) · metas · chat (480-1060)
+  // iPad 4:3 a la izquierda (20-1460) · columna derecha: cámara (20-256) · metas · chat (480-1060)
   right: {
     goals: { x: 1480, y: 266, w: 420, stack: true },
     alerts: { x: 1480, y: 490, w: 420, compact: true },
@@ -10,13 +10,13 @@ const LAYOUTS = {
     poll: { x: 1480, y: 490, w: 420 },
     question: { x: 1480, y: 860, w: 420 },
   },
-  // móvil en vertical en el centro (660-1260) · cámara arriba a la izquierda (40-366) · chat a la derecha
+  // iPad/móvil en vertical en el centro (615-1425) · cámara arriba a la izquierda (40-352) · chat a la derecha
   sides: {
-    goals: { x: 40, y: 384, w: 580, stack: true },
-    alerts: { x: 40, y: 680, w: 580, compact: true },
-    toasts: { x: 1440, bottom: 24, w: 440 },
-    poll: { x: 1440, y: 720, w: 440 },
-    question: { x: 40, y: 860, w: 580 },
+    goals: { x: 40, y: 372, w: 555, stack: true },
+    alerts: { x: 40, y: 680, w: 555, compact: true },
+    toasts: { x: 1450, bottom: 24, w: 440 },
+    poll: { x: 1450, y: 720, w: 440 },
+    question: { x: 40, y: 860, w: 555 },
   },
   // cámara grande a la izquierda (40-1400) · columna derecha: metas + chat (420-1000)
   camera: {
